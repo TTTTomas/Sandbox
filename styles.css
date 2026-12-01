@@ -88,13 +88,12 @@ main{
 .infobar .casepos::before{content:'‹ '; opacity:.6}
 .infobar .casepos::after{content:' ›'; opacity:.6}
 .infobar .casepos:empty{display:none}
-.infobar .titlerow{align-items:center}
 .dice{
-  flex:0 0 auto; width:32px; height:32px; margin:-6px -6px -6px 0; border-radius:50%;
-  background:transparent; color:var(--dim); border:1px solid var(--line); cursor:pointer;
+  flex:0 0 auto; width:36px; height:36px; border-radius:50%;
+  background:var(--panel2); color:var(--txt); border:1px solid var(--line); cursor:pointer;
   display:grid; place-items:center; padding:0; -webkit-tap-highlight-color:transparent;
 }
-.dice i{font-size:18px}
+.dice i{font-size:20px}
 .dice:active{transform:scale(.92)}
 .dice:focus:not(:focus-visible){outline:none}
 @media (hover:hover){ .dice:hover{color:var(--txt); border-color:var(--accent2)} }
@@ -202,7 +201,8 @@ button i{vertical-align:middle; line-height:1}
 }
 
 /* ---------- Learn / Practice ---------- */
-.modeseg{width:100%; max-width:360px}
+.moderow{display:flex; align-items:center; gap:10px; width:100%; max-width:360px}
+.modeseg{flex:1 1 auto; min-width:0}
 .mv.hidden{background:transparent; border:1px dashed var(--line); color:var(--dim)}
 .btnrow{display:flex; gap:8px; margin-top:12px}
 .btnrow[hidden]{display:none}
