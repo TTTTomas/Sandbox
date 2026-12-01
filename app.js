@@ -7,7 +7,7 @@
      CASES: [{ num, group, alg, toks, desc }]
    Its 3D model lives in models.js (buildModel). */
 import * as THREE from 'three';
-import { buildModel } from './models.js?v=18';   // bump with app.js
+import { buildModel } from './models.js?v=19';   // bump with app.js
 
 (function () {
   "use strict";

@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const rad = d => d * Math.PI / 180;
 const stickerMaterial = () => new THREE.MeshStandardMaterial({
@@ -98,15 +99,17 @@ function cube3Model(P, cssVar){
 
 /* ---------------- Skewb: corner pieces and pyramid centres ----------------
    The four cuts through the centre (perpendicular to the body diagonals) split
-   the cube into 8 corners and 6 centres. A corner is the convex hull of its
-   vertex, the three neighbouring edge midpoints and the centre; a centre is the
-   square pyramid on its face's edge midpoints, with its apex at the centre. */
+   the cube into 8 corners and 6 centres: a corner is bounded by its 3 cube faces
+   and 3 cuts, a centre (a square pyramid) by its cube face and 4 cuts. Pieces
+   have rounded edges and corners, with stickers on the flat part of each face. */
 function skewbModel(P, cssVar){
   const { COLORS, HOMES, outerDirs, turnSpec, turns, vkey } = P;
   const SIZE = 1.30;       // half the puzzle's width (corner-on it stands taller than the 3x3)
-  const SHRINK = 0.955;    // pieces shrink toward their own centre: the gaps
-  const INSET = 0.085;     // sticker inset from the piece's outer edge
-  const ST_ROUND = 0.07;   // sticker corner radius
+  const GAP = 0.032;        // gap between neighbouring pieces
+  const EDGE_INSET = 0.012; // pull the outer faces in a touch (like the 3x3's 0.97 pieces)
+  const ROUND = 0.06;       // radius of the rounded edges and corners
+  const ST_INSET = 0.012;   // sticker inset from the flat part of the face
+  const ST_ROUND = 0.06;    // sticker corner radius
   const LIFT = 0.004;
 
   const group = new THREE.Group();
@@ -114,49 +117,67 @@ function skewbModel(P, cssVar){
   const bodyMat = bodyMaterial();
   const V = a => new THREE.Vector3(...a);
   const DIRV = { '+x':[1,0,0], '-x':[-1,0,0], '+y':[0,1,0], '-y':[0,-1,0], '+z':[0,0,1], '-z':[0,0,-1] };
-
-  function piecePoints(p){
-    if (p.every(v => v !== 0))       // corner
-      return [p, [0,p[1],p[2]], [p[0],0,p[2]], [p[0],p[1],0], [0,0,0]].map(V);
-    const pts = [];                  // centre: its face's 4 edge midpoints + apex
-    for (const u of Object.values(DIRV)) if (u.every((v,i) => v === 0 || p[i] === 0))
-      pts.push(V(p).add(V(u)));
-    return pts.concat([V([0,0,0])]);
-  }
-  // outer face polygon of a piece on face d (unit coords, before shrinking)
-  function facePolygon(p, d){
-    const n = DIRV[d];
-    if (p.every(v => v !== 0)){
-      const others = [0,1,2].filter(i => n[i] === 0);
-      return [p, ...others.map(i => p.map((v,j) => j===i ? 0 : v))].map(V);
+  const CUTS = [[1,1,1],[-1,1,1],[1,-1,1],[1,1,-1]].map(n => V(n).normalize());
+  // points on a small sphere, for rounding (icosphere vertices)
+  const SPHERE = (() => {
+    const g = new THREE.IcosahedronGeometry(1, 2), a = g.attributes.position, seen = new Map();
+    for (let i = 0; i < a.count; i++){
+      const v = new THREE.Vector3().fromBufferAttribute(a, i);
+      seen.set(v.toArray().map(x => x.toFixed(4)).join(), v);
     }
-    const pts = [];
-    for (const u of Object.values(DIRV)) if (u.every((v,i) => v === 0 || n[i] === 0)) pts.push(V(n).add(V(u)));
-    return pts;
+    return [...seen.values()];
+  })();
+
+  /* A piece is the set of points inside its bounding planes { n·x <= d }: its
+     outer cube faces and the cuts it lies between. Rounded body = the planes
+     pushed in by (gap + ROUND), then inflated by ROUND in every direction: flat
+     faces land where they belong, every edge and corner becomes round. */
+  function piecePlanes(p){
+    const P = V(p), planes = [];
+    for (const d of outerDirs(p)) planes.push({ n: V(DIRV[d]), d: 1 - EDGE_INSET - ROUND, outer: d });
+    for (const c of CUTS){
+      const side = Math.sign(c.dot(P));            // which side of the cut the piece is on
+      planes.push({ n: c.clone().multiplyScalar(-side), d: -(GAP/2 + ROUND) });
+    }
+    return planes;
+  }
+  function planeVertices(planes){
+    const out = [], M = new THREE.Matrix3();
+    for (let i = 0; i < planes.length; i++) for (let j = i+1; j < planes.length; j++) for (let k = j+1; k < planes.length; k++){
+      const [a, b, c] = [planes[i], planes[j], planes[k]];
+      M.set(a.n.x, a.n.y, a.n.z, b.n.x, b.n.y, b.n.z, c.n.x, c.n.y, c.n.z);
+      if (Math.abs(M.determinant()) < 1e-9) continue;
+      const x = new THREE.Vector3(a.d, b.d, c.d).applyMatrix3(M.clone().invert());
+      if (planes.every(q => q.n.dot(x) <= q.d + 1e-7) && !out.some(v => v.distanceTo(x) < 1e-6)) out.push(x);
+    }
+    return out;
   }
 
   const pieces = HOMES.map(p => {
     const obj = new THREE.Group();
-    const pts = piecePoints(p);
-    const c = pts.reduce((a,b) => a.add(b), new THREE.Vector3()).divideScalar(pts.length);
-    const shrink = v => c.clone().add(v.clone().sub(c).multiplyScalar(SHRINK));
-    obj.add(new THREE.Mesh(new ConvexGeometry(pts.map(shrink)), bodyMat));
+    const planes = piecePlanes(p), core = planeVertices(planes);
+    const pts = [];
+    for (const v of core) for (const u of SPHERE) pts.push(v.clone().addScaledVector(u, ROUND));
+    const body = toCreasedNormals(new ConvexGeometry(pts), Math.PI / 5);   // smooth round edges, flat faces
+    obj.add(new THREE.Mesh(body, bodyMat));
 
     const faces = {};
-    for (const d of outerDirs(p)){
-      const n = V(DIRV[d]);
-      const poly = facePolygon(p, d).map(shrink);
+    for (const pl of planes.filter(q => q.outer)){
+      const n = pl.n, d = pl.outer;
+      // the flat part of this face: the core's face on this plane, moved out by ROUND
+      const poly = core.filter(v => Math.abs(n.dot(v) - pl.d) < 1e-6).map(v => v.clone().addScaledVector(n, ROUND));
       // incentre and inradius (triangles: side-length weighted; squares: centre)
       let I, r;
       if (poly.length === 3){
         const [A,B,C] = poly, a = B.distanceTo(C), b = A.distanceTo(C), cc = A.distanceTo(B);
         I = A.clone().multiplyScalar(a).add(B.clone().multiplyScalar(b)).add(C.clone().multiplyScalar(cc)).divideScalar(a+b+cc);
-        const s = (a+b+cc)/2; r = Math.sqrt(s*(s-a)*(s-b)*(s-cc)) / s;
+        const sp = (a+b+cc)/2; r = Math.sqrt(sp*(sp-a)*(sp-b)*(sp-cc)) / sp;
       } else {
         I = poly.reduce((acc,v) => acc.add(v), new THREE.Vector3()).divideScalar(poly.length);
-        r = poly[0].distanceTo(poly[1]) / 2;
+        const sorted = poly.map(v => v.distanceTo(I)).sort((x,y) => x-y);
+        r = sorted[0] / Math.SQRT2;                 // square: half the side
       }
-      const k = Math.max(0.1, (r - INSET) / r);
+      const k = Math.max(0.1, (r - ST_INSET) / r);
       // 2D frame on the face (U x W = outward normal), polygon sorted counter-clockwise
       const U = (Math.abs(n.x) < 0.9 ? new THREE.Vector3(1,0,0) : new THREE.Vector3(0,1,0)).cross(n).normalize();
       const W = n.clone().cross(U);

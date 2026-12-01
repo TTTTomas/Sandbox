@@ -11,10 +11,10 @@
 
 ## Puzzles
 - [x] **Skewb beginner**: the speedcube.com.au 4-step guide (step 1 intuitive and collapsed, then 5 cases in the guide's own arrow notation, held white bottom).
-- [ ] **Skewb L2L held white bottom**: today it's held white top, which puts the first layer around WCA's fixed corner so every case starts and ends in the same orientation. White bottom is possible, but then some cases end with the whole puzzle turned (or need a regrip in the algorithm).
+- [ ] **Skewb L2L held white bottom** (decided: keep white top for now): held white top which puts the first layer around WCA's fixed corner so every case starts and ends in the same orientation. White bottom is possible, but then some cases end with the whole puzzle turned (or need a regrip in the algorithm).
 - [ ] **Skewb case names**: the 136 last-layer cases are grouped by corner orientation and bottom centre; add the names/numbering used by Sarah's Intermediate resources so they match outside material.
 - [ ] **Skewb algorithms**: the solver picks optimal ones (fewest B and U turns); swap in favourite algorithms where they differ (`npm test` checks them).
-- [ ] **Skewb look**: rounded piece edges like the 3x3 (the pieces are sharp-edged convex shapes for now).
+- [x] **Skewb look**: rounded piece edges and corners like the 3x3.
 - [ ] **More puzzles**: each is a plug-in (`puzzles/<id>.js` rules + cases, a model in `models.js`, a test file). 2x2 and Pyraminx are natural next ones.
 
 ## Technical
