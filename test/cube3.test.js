@@ -1,11 +1,11 @@
-/* Engine tests. Run: npm test  (or: node --test test/*.test.js) */
+/* 3x3 / F2L engine tests. Run: npm test */
 "use strict";
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
 global.window = {};
-require('../engine.js');
-const F = window.F2L;
+require('../puzzles/cube3.js');
+const F = window.PUZZLES.cube3;
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const run = (state, toks) => toks.reduce((s, t) => F.applyToken(s, t), state);

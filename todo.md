@@ -1,4 +1,4 @@
-# F2L Trainer — todo
+# Cube Trainer — todo
 
 ## Training features
 - [ ] **Practice mode**: show the case, hide the algorithm; tap to reveal (optionally the first move only, as a hint).
@@ -9,11 +9,17 @@
 - [ ] **Alternative algorithms**: hand-picked favourites next to the solver's pick. Some solver picks are R2-heavy (cases 30, 39) and differ from common F2L sheets. Swap freely: `npm test` checks every algorithm.
 - [ ] **Slot selector** (front-left, back-right, back-left) as the physically meaningful version of the hidden Mirror toggle.
 
+## Puzzles
+- [ ] **Skewb case names**: the 136 last-layer cases are grouped by corner orientation and bottom centre; add the names/numbering used by Sarah's Intermediate resources so they match outside material.
+- [ ] **Skewb algorithms**: the solver picks optimal ones (fewest B and U turns); swap in favourite algorithms where they differ (`npm test` checks them).
+- [ ] **Skewb look**: rounded piece edges like the 3x3 (the pieces are sharp-edged convex shapes for now).
+- [ ] **More puzzles**: each is a plug-in (`puzzles/<id>.js` rules + cases, a model in `models.js`, a test file). 2x2 and Pyraminx are natural next ones.
+
 ## Technical
 - [ ] Replace the Phosphor icon font (CDN) with inline SVGs for the ~8 icons used.
 - [ ] Decide on three.js: keep the unpkg import map, or vendor a pinned copy into the repo (no CDN dependency).
 - [ ] Remove dead code if the features above don't use it: hidden Mirror toggle, hidden case search.
 - [ ] Move the trainer into its own folder or repo (it shares the repo root with an unrelated SproutCore app, and GitHub Pages publishes both).
 - [ ] Replace the manual `?v=N` cache-busting with one version constant or a tiny build step.
-- [ ] Wrap `localStorage` calls in try/catch (some private-browsing modes throw).
+- [x] Wrap `localStorage` calls in try/catch (some private-browsing modes throw).
 - [ ] Add `aria-label`s to the icon-only buttons.

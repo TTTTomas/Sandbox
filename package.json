@@ -1,9 +1,10 @@
 {
-  "name": "f2l-trainer",
+  "name": "cube-trainer",
   "private": true,
-  "description": "F2L speedcubing trainer (static site; no build step)",
+  "description": "Speedcube case trainer: 3x3 F2L and Skewb L2L (static site; no build step)",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "gen-cases": "node tools/gen-f2l-cases.js"
+    "gen-f2l": "node tools/gen-f2l-cases.js",
+    "gen-skewb": "node --max-old-space-size=4096 tools/gen-skewb-cases.js"
   }
 }

@@ -1,21 +1,24 @@
-/* F2L Trainer — UI: 3D cube (three.js / WebGL), animation, controls, layout. */
+/* Cube Trainer — UI: puzzle plug-ins, 3D view (three.js), animation, controls.
+
+   Puzzle plug-in API (classic scripts in puzzles/ register on window.PUZZLES):
+     id, name, method, subtitle, notation?   labels
+     views: [{ id, label, x, y }]           view angles (first = default)
+     solvedState(), applyToken(state, tok), parseAlg(str), invertTok(tok), invertAlg(toks)
+     CASES: [{ num, group, alg, toks, desc }]
+   Its 3D model lives in models.js (buildModel). */
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { buildModel } from './models.js?v=16';   // bump with app.js
 
 (function () {
   "use strict";
-  const F = window.F2L;
-  const { COLORS, HOMES, outerDirs, LAYER, vkey, isTracked } = F;
   const $ = id => document.getElementById(id);
   const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-
-  /* ---------- Piece shape (all sizes relative to the 1.0 lattice spacing) ----------
-     Each piece is a rounded "dice" body with inset, rounded-corner stickers. */
-  const PIECE   = 0.97;   // body size (gap between pieces = 1 - PIECE)
-  const BEVEL   = 0.10;   // body edge/corner radius
-  const STICKER = 0.84;   // sticker size
-  const ST_ROUND = 0.09;  // sticker corner radius
-  const LIFT = 0.004;     // sticker height above the body face
+  const store = {
+    get(k){ try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v){ try { localStorage.setItem(k, v); } catch { /* private mode: not saved */ } },
+  };
+  const PUZZLE_ORDER = ['cube3', 'skewb'].filter(id => window.PUZZLES && window.PUZZLES[id]);
+  let P = window.PUZZLES[store.get('trainer-puzzle')] || window.PUZZLES[PUZZLE_ORDER[0]];
 
   /* ---------- Scene ---------- */
   const sceneEl = $('scene');
@@ -23,7 +26,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
   try {
     renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
   } catch (e) {
-    sceneEl.textContent = 'The 3D cube needs WebGL, which this browser has turned off.';
+    sceneEl.textContent = 'The 3D puzzle needs WebGL, which this browser has turned off.';
     throw e;
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -32,58 +35,20 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
   camera.position.set(0, 0, 9.9);
-  // The camera never moves (the cube rotates), so these lights stay on the
-  // viewer's side and the visible faces keep their true colours.
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa0aa, 2.4));
-  const key = new THREE.DirectionalLight(0xffffff, 1.3);
-  key.position.set(2, 5, 8);
+  // The camera never moves (the puzzle rotates), so the lights sit on the viewer's
+  // side: whatever faces the viewer keeps its true colour, top or bottom (the
+  // Skewb is shown from below by default).
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xc4c8d0, 2.2));
+  const key = new THREE.DirectionalLight(0xffffff, 1.4);
+  key.position.set(1.5, 2.5, 9);
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0xffffff, 0.6);
-  fill.position.set(6, -1, 3);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.5);
+  fill.position.set(5, -2, 4);
   scene.add(fill);
 
-  const root = new THREE.Group();          // whole cube; rotated by the view
+  const root = new THREE.Group();          // whole puzzle; rotated by the view
   scene.add(root);
-
-  const bodyGeo = new RoundedBoxGeometry(PIECE, PIECE, PIECE, 4, BEVEL);
-  const bodyMat = new THREE.MeshStandardMaterial({ roughness:0.55, metalness:0 });
-
-  function roundedSquare(size, r){
-    const h = size / 2, s = new THREE.Shape();
-    s.moveTo(-h + r, -h);
-    s.lineTo(h - r, -h);  s.absarc(h - r, -h + r, r, -Math.PI/2, 0);
-    s.lineTo(h, h - r);   s.absarc(h - r, h - r, r, 0, Math.PI/2);
-    s.lineTo(-h + r, h);  s.absarc(-h + r, h - r, r, Math.PI/2, Math.PI);
-    s.lineTo(-h, -h + r); s.absarc(-h + r, -h + r, r, Math.PI, Math.PI*1.5);
-    return new THREE.ShapeGeometry(s, 8);
-  }
-  const stickerGeo = roundedSquare(STICKER, ST_ROUND);
-  const FACE_OUT = PIECE / 2 + LIFT;
-  // where a sticker sits on its piece, and how it is turned to face outwards
-  const STICKER_POSE = {
-    '+x': [[ FACE_OUT,0,0], [0,  Math.PI/2, 0]], '-x': [[-FACE_OUT,0,0], [0, -Math.PI/2, 0]],
-    '+y': [[0, FACE_OUT,0], [-Math.PI/2, 0, 0]], '-y': [[0,-FACE_OUT,0], [ Math.PI/2, 0, 0]],
-    '+z': [[0,0, FACE_OUT], [0, 0, 0]],          '-z': [[0,0,-FACE_OUT], [0, Math.PI, 0]],
-  };
-
-  const cubies = HOMES.map(p => {
-    const obj = new THREE.Group();
-    obj.position.set(p[0], p[1], p[2]);
-    obj.add(new THREE.Mesh(bodyGeo, bodyMat));
-    const faces = {};
-    outerDirs(p).forEach(d => {
-      const mat = new THREE.MeshStandardMaterial({
-        roughness:0.4, metalness:0, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2,
-      });
-      const m = new THREE.Mesh(stickerGeo, mat);
-      const [pos, rot] = STICKER_POSE[d];
-      m.position.set(...pos); m.rotation.set(...rot);
-      obj.add(m);
-      faces[d] = mat;
-    });
-    root.add(obj);
-    return { pos: p, key: vkey(p), obj, faces };
-  });
+  let model = null;
 
   let frameQueued = false;
   function draw(){
@@ -91,36 +56,19 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
     frameQueued = true;
     requestAnimationFrame(() => { frameQueued = false; renderer.render(scene, camera); });
   }
-
-  let lastState = null;
-  function render(state){
-    lastState = state;
-    const dim = cssVar('--dim-piece');
-    for (const c of cubies){
-      const f = state[c.key];
-      const shown = isTracked(f);
-      for (const d in c.faces) c.faces[d].color.set(shown ? COLORS[f[d]] : dim);
-    }
-    draw();
-  }
-  // called when the theme changes: body and dimmed colours come from CSS
-  function refreshCubeTheme(){
-    bodyMat.color.set(cssVar('--cube-core') || '#0a0c10');
-    if (lastState) render(lastState); else draw();
-  }
+  function render(st){ model.render(st); draw(); }
+  function refreshCubeTheme(){ if (model){ model.setTheme(); draw(); } }
 
   /* ---------- View (rotate + responsive size) ---------- */
   let viewX = -30, viewY = -38, mirror = false;
-  const VIEWS = { topfront:[-30,-38], cross:[34,-38] };
   const rad = d => d * Math.PI / 180;
   function applyView(){
-    // same angles as the old CSS view: tilt to show the top, turn to show the right
     root.rotation.set(rad(-viewX), rad(viewY), 0, 'XYZ');
     root.scale.x = mirror ? -1 : 1;
     draw();
   }
   // The canvas overhangs the layout box (see .scene canvas in the CSS) so the
-  // cube can be drawn at the old size and still never clip mid-turn or mid-drag.
+  // puzzle can be drawn large and still never clip mid-turn or mid-drag.
   const OVERHANG = 1.36;
   function fitCube(){
     const size = Math.max(1, Math.round(sceneEl.clientWidth * OVERHANG));
@@ -131,8 +79,16 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
   }
   window.addEventListener('resize', fitCube);
 
-  document.querySelectorAll('[data-view]').forEach(b =>
-    b.onclick = () => { [viewX, viewY] = VIEWS[b.dataset.view]; applyView(); });
+  function buildViewButtons(){
+    const row = document.querySelector('.viewbtns');
+    row.querySelectorAll('[data-view]').forEach(b => b.remove());
+    P.views.slice().reverse().forEach(v => {
+      const b = document.createElement('button');
+      b.dataset.view = v.id; b.textContent = v.label;
+      b.onclick = () => { viewX = v.x; viewY = v.y; applyView(); };
+      row.prepend(b);
+    });
+  }
 
   let drag = null;
   sceneEl.addEventListener('pointerdown', e => {
@@ -152,33 +108,25 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
   sceneEl.addEventListener('touchmove', e => e.preventDefault(), { passive:false });
 
   /* ---------- Move animation ---------- */
-  // Clockwise face turns, as rotations about the model axes (y up, z to the front).
-  const TURN = { R:['x',-90], L:['x',90], U:['y',-90], D:['y',90], F:['z',-90], B:['z',90] };
-  const animSpec = tok => {
-    let [axis, ang] = TURN[tok[0]];
-    if (tok.endsWith("'")) ang = -ang;
-    else if (tok.endsWith("2")) ang = 180;
-    return { axis, ang: rad(ang), letter: tok[0] };
-  };
   const ease = t => t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
   let animDur = 620;
-  // Turn the 9 pieces of a layer as one rigid group, then put them back at their
-  // home spots; render() then recolours them, so the end of the turn is seamless.
+  // Turn the moving pieces as one rigid group, then put them back at their home
+  // spots; render() then recolours them, so the end of the turn is seamless.
   function animateMove(tok, dur = animDur){
-    const { axis, ang, letter } = animSpec(tok);
+    const { axis, angle, pieces } = model.turn(tok);
     const pivot = new THREE.Group();
-    root.add(pivot);
-    const moving = cubies.filter(c => LAYER[letter](c.pos));
-    moving.forEach(c => pivot.add(c.obj));         // pivot has no transform yet
+    model.group.add(pivot);
+    pieces.forEach(o => pivot.add(o));              // pivot has no transform yet
     return new Promise(res => {
       const t0 = performance.now();
       function frame(now){
         const t = Math.min(1, (now - t0) / dur);
-        pivot.rotation[axis] = ang * ease(t);
+        pivot.quaternion.setFromAxisAngle(axis, angle * ease(t));
         renderer.render(scene, camera);
         if (t < 1) { requestAnimationFrame(frame); return; }
-        moving.forEach(c => { root.add(c.obj); c.obj.position.set(...c.pos); c.obj.rotation.set(0,0,0); });
-        root.remove(pivot);
+        pieces.forEach(o => model.group.add(o));
+        model.settle(pieces);
+        model.group.remove(pivot);
         res();
       }
       requestAnimationFrame(frame);
@@ -187,13 +135,13 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
   /* ---------- Trainer state ---------- */
   let current = null, state = null, idx = 0, busy = false, playing = false;
-  let pendingCase = null;   // case picked while a move was animating
+  let pending = null;   // case or puzzle picked while a move was animating
 
-  // End of an animated step. If a case was picked mid-move, load it now
+  // End of an animated step. If a case or puzzle was picked mid-move, switch now
   // (never apply the finished move to the new case). Returns true if it did.
   function endBusy(){
     busy = false;
-    if (pendingCase){ const c = pendingCase; pendingCase = null; loadCase(c); return true; }
+    if (pending){ const run = pending; pending = null; run(); return true; }
     updateProgress();
     return false;
   }
@@ -205,19 +153,21 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
   const swapLR = s => s.replace(/\b(right|left)\b/g, m => m === 'right' ? 'left' : 'right');
   function refreshCaseText(){
     $('caseDesc').textContent = mirror ? swapLR(current.desc) : current.desc;
+    $('caseNote').textContent = P.notation || '';
     renderAlgline();
   }
 
   function loadCase(c){
     stopPlay();
-    if (busy){ pendingCase = c; return; }
+    if (busy){ pending = () => loadCase(c); return; }
     current = c;
-    state = F.solvedState();
-    F.invertAlg(c.toks).forEach(t => state = F.applyToken(state, t));
+    state = P.solvedState();
+    P.invertAlg(c.toks).forEach(t => state = P.applyToken(state, t));
     idx = 0;
     render(state);
     $('caseTitle').textContent = `Case ${c.num} · ${c.group}`;
-    $('casesLabel').textContent = `Case ${c.num}`;
+    $('casesLabel').textContent = `${P.name} · ${c.num}`;
+    store.set('trainer-case-' + P.id, String(c.num));
     refreshCaseText();
     updateProgress();
     document.querySelectorAll('.case').forEach(el =>
@@ -246,7 +196,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
     busy = true; updateProgress();
     const tok = current.toks[idx];
     await animateMove(tok);
-    state = F.applyToken(state, tok); idx++;
+    state = P.applyToken(state, tok); idx++;
     render(state); renderAlgline();
     return !endBusy();
   }
@@ -254,9 +204,9 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
     if (busy || idx <= 0) return;
     stopPlay();
     busy = true; updateProgress();
-    const inv = F.invertTok(current.toks[idx - 1]);
+    const inv = P.invertTok(current.toks[idx - 1]);
     await animateMove(inv);
-    state = F.applyToken(state, inv); idx--;
+    state = P.applyToken(state, inv); idx--;
     render(state); renderAlgline();
     endBusy();
   }
@@ -267,9 +217,9 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
     const fast = 150;
     while (idx > 0){
       busy = true; updateProgress();
-      const inv = F.invertTok(current.toks[idx - 1]);
+      const inv = P.invertTok(current.toks[idx - 1]);
       await animateMove(inv, fast);
-      state = F.applyToken(state, inv); idx--;
+      state = P.applyToken(state, inv); idx--;
       render(state); renderAlgline();
       if (endBusy()) return;
     }
@@ -291,7 +241,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
     const list = $('caselist'); list.innerHTML = '';
     const f = filter.trim().toLowerCase();
     let lastGroup = null;
-    F.CASES.forEach(c => {
+    P.CASES.forEach(c => {
       const hay = (c.alg+' '+c.desc+' '+c.group+' case '+c.num).toLowerCase();
       if (f && !hay.includes(f)) return;
       if (c.group !== lastGroup){
@@ -310,6 +260,38 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
       list.appendChild(el);
     });
   }
+  // puzzle switch at the top of the case drawer
+  function buildPuzzleSwitch(){
+    const seg = $('puzzleSeg'); seg.innerHTML = '';
+    for (const id of PUZZLE_ORDER){
+      const q = window.PUZZLES[id], b = document.createElement('button');
+      b.textContent = `${q.name} · ${q.method}`;
+      b.classList.toggle('on', q === P);
+      b.onclick = () => switchPuzzle(id);
+      seg.appendChild(b);
+    }
+  }
+  function switchPuzzle(id){
+    stopPlay();
+    if (busy){ pending = () => switchPuzzle(id); return; }
+    P = window.PUZZLES[id];
+    store.set('trainer-puzzle', id);
+    if (model){ root.remove(model.group); }
+    model = buildModel(P, cssVar);
+    root.add(model.group);
+    model.setTheme();
+    $('puzzleSub').textContent = `${P.name} · ${P.method} · ${P.subtitle}`;
+    document.title = `${P.name} ${P.method} · Cube Trainer`;
+    buildPuzzleSwitch();
+    buildViewButtons();
+    [viewX, viewY] = [P.views[0].x, P.views[0].y];
+    current = null;
+    buildList();
+    const saved = +store.get('trainer-case-' + P.id);
+    loadCase(P.CASES.find(c => c.num === saved) || P.CASES[0]);
+    applyView();
+  }
+
   const drawer = $('drawer'), backdrop = $('backdrop');
   function openDrawer(){ drawer.classList.add('open'); backdrop.classList.add('show'); }
   function closeDrawer(){ drawer.classList.remove('open'); backdrop.classList.remove('show'); }
@@ -349,7 +331,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
   const resolveTheme = pref => pref === 'system' ? (mq.matches ? 'dark' : 'light') : pref;
   function applyTheme(){
-    const pref = localStorage.getItem(THEME_KEY) || 'system';
+    const pref = store.get(THEME_KEY) || 'system';
     document.documentElement.dataset.theme = resolveTheme(pref);
     document.querySelectorAll('#themeSeg button').forEach(b =>
       b.classList.toggle('on', b.dataset.themeChoice === pref));
@@ -358,9 +340,9 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
     refreshCubeTheme();
   }
   document.querySelectorAll('#themeSeg button').forEach(b =>
-    b.onclick = () => { localStorage.setItem(THEME_KEY, b.dataset.themeChoice); applyTheme(); });
+    b.onclick = () => { store.set(THEME_KEY, b.dataset.themeChoice); applyTheme(); });
   mq.addEventListener('change', () => {
-    if ((localStorage.getItem(THEME_KEY) || 'system') === 'system') applyTheme();
+    if ((store.get(THEME_KEY) || 'system') === 'system') applyTheme();
   });
   applyTheme();
 
@@ -375,8 +357,6 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
     else if (e.key === 'Escape'){ closeDrawer(); closeSettings(); }
   });
 
-  buildList();
   fitCube();
-  if (F.CASES.length) loadCase(F.CASES[0]);
-  else $('caseTitle').textContent = 'No cases generated — check console.';
+  switchPuzzle(P.id);
 })();

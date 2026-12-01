@@ -85,6 +85,9 @@ main{
 }
 .segmented button:first-child{border-left:0}
 .segmented button.on{background:var(--accent); color:#04140a; font-weight:700}
+.puzzlepick{padding:10px 14px; border-bottom:1px solid var(--line)}
+.infobar .note{color:var(--dim); font-size:11px; margin-top:10px; line-height:1.45}
+.infobar .note:empty{display:none}
 
 /* Info bar */
 .infobar{

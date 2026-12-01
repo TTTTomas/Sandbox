@@ -1,5 +1,5 @@
-/* F2L Trainer — cube model, move engine, and case generation.
-   Exposes everything the UI needs on window.F2L. */
+/* 3x3 puzzle plug-in: cube model, move engine, and the 41 F2L cases.
+   Registers itself as window.PUZZLES.cube3 (see the plug-in API in app.js). */
 (function () {
   "use strict";
 
@@ -222,7 +222,11 @@
     CASES.forEach((c,i)=>c.num=i+1);
   })();
 
-  window.F2L = {
+  window.PUZZLES = window.PUZZLES || {};
+  window.PUZZLES.cube3 = {
+    id: 'cube3', name: '3x3', method: 'F2L', subtitle: 'front-right slot · white cross',
+    views: [ { id:'topfront', label:'Top / F-R', x:-30, y:-38 },
+             { id:'cross',    label:'Cross',     x: 34, y:-38 } ],
     COLORS, HOMES, outerDirs, LAYER, vkey,
     solvedState, applyToken, parseAlg, invertTok, invertAlg,
     isTracked, isCleanF2L, caseSig, CASES,
