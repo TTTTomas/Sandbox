@@ -498,6 +498,21 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
 
 
   /* ---------- Theme ---------- */
+  /* ---------- Accent colour: a cube colour, or a muted one (CSS: [data-accent]) ---------- */
+  const ACCENT_KEY = 'trainer-accent';
+  function applyAccent(){
+    let a = store.get(ACCENT_KEY) || 'green';
+    if (!document.querySelector(`.swatches [data-accent="${a}"]`)) a = 'green';
+    document.documentElement.dataset.accent = a;
+    document.querySelectorAll('.swatches [data-accent]').forEach(b => {
+      b.classList.toggle('on', b.dataset.accent === a);
+      b.setAttribute('aria-pressed', String(b.dataset.accent === a));
+    });
+  }
+  document.querySelectorAll('.swatches [data-accent]').forEach(b =>
+    b.onclick = () => { store.set(ACCENT_KEY, b.dataset.accent); applyAccent(); });
+  applyAccent();
+
   const THEME_KEY = 'f2l-theme';
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
   const resolveTheme = pref => pref === 'system' ? (mq.matches ? 'dark' : 'light') : pref;

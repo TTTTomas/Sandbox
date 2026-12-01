@@ -5,15 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0e1116">
 <script>
-  /* set theme before paint to avoid a flash */
+  /* set theme and accent before paint to avoid a flash */
   (function(){try{var p=localStorage.getItem('f2l-theme')||'system';
     var d=p==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):p;
-    document.documentElement.dataset.theme=d;}catch(e){}})();
+    document.documentElement.dataset.theme=d;
+    document.documentElement.dataset.accent=localStorage.getItem('trainer-accent')||'green';}catch(e){}})();
 </script>
 <title>Cube Trainer</title>
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
-<link rel="stylesheet" href="styles.css?v=35">
+<link rel="stylesheet" href="styles.css?v=36">
 </head>
 <body>
 
@@ -31,6 +32,23 @@
     <button data-theme-choice="system">System</button>
     <button data-theme-choice="light">Light</button>
     <button data-theme-choice="dark">Dark</button>
+  </div>
+  <label class="setlabel" style="margin-top:14px">Accent</label>
+  <div class="swatchlabel">Cube colours</div>
+  <div class="swatches" id="accentSeg">
+    <button data-accent="green" style="--sw-d:#3fb950; --sw-l:#1f9d49" title="Green" aria-label="Green"></button>
+    <button data-accent="blue" style="--sw-d:#4a8cf7; --sw-l:#1d64d8" title="Blue" aria-label="Blue"></button>
+    <button data-accent="red" style="--sw-d:#f0524f; --sw-l:#d03030" title="Red" aria-label="Red"></button>
+    <button data-accent="orange" style="--sw-d:#ff8c2e; --sw-l:#d9620a" title="Orange" aria-label="Orange"></button>
+    <button data-accent="yellow" style="--sw-d:#f2c418; --sw-l:#a88000" title="Yellow" aria-label="Yellow"></button>
+  </div>
+  <div class="swatchlabel">Muted</div>
+  <div class="swatches" id="accentSegMuted">
+    <button data-accent="green-muted" style="--sw-d:#7fa888; --sw-l:#557a5f" title="Green (muted)" aria-label="Green (muted)"></button>
+    <button data-accent="blue-muted" style="--sw-d:#7f9cc4; --sw-l:#4f6f99" title="Blue (muted)" aria-label="Blue (muted)"></button>
+    <button data-accent="red-muted" style="--sw-d:#c48585; --sw-l:#9a5555" title="Red (muted)" aria-label="Red (muted)"></button>
+    <button data-accent="orange-muted" style="--sw-d:#c99a78; --sw-l:#9c6c47" title="Orange (muted)" aria-label="Orange (muted)"></button>
+    <button data-accent="yellow-muted" style="--sw-d:#c4b57a; --sw-l:#857537" title="Yellow (muted)" aria-label="Yellow (muted)"></button>
   </div>
   <label class="setlabel" style="margin-top:14px">Design</label>
   <div class="segmented" id="designSeg"></div>
@@ -109,6 +127,6 @@
 <script src="puzzles/skewb.js?v=24"></script>
 <script src="puzzles/skewb-beginner.js?v=24"></script>
 <script src="puzzles/pyraminx.js?v=23"></script>
-<script type="module" src="app.js?v=37"></script>
+<script type="module" src="app.js?v=38"></script>
 </body>
 </html>

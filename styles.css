@@ -1,13 +1,36 @@
 :root, :root[data-theme="dark"]{
   --bg:#0e1116; --bg2:#131925; --panel:#161b22; --panel2:#1b2230; --line:#2a313c;
-  --txt:#e6edf3; --dim:#9aa4b0; --accent:#3fb950; --accent2:#388bfd; --chip:#262d38;
+  --txt:#e6edf3; --dim:#9aa4b0; --accent:#3fb950; --on-accent:#04140a; --accent2:#388bfd; --chip:#262d38;
   --dim-piece:#3a4250; --cube-core:#0a0c10; --header:rgba(14,17,22,.88);
 }
 :root[data-theme="light"]{
   --bg:#eef1f5; --bg2:#ffffff; --panel:#ffffff; --panel2:#f1f4f8; --line:#d8dee6;
-  --txt:#1c2128; --dim:#5a6472; --accent:#1f9d49; --accent2:#0969da; --chip:#e7ebf0;
+  --txt:#1c2128; --dim:#5a6472; --accent:#1f9d49; --on-accent:#04140a; --accent2:#0969da; --chip:#e7ebf0;
   --dim-piece:#484c51; --cube-core:#0a0c10; --header:#ffffff;
 }
+/* Accent colours (picked in the look panel; data-accent on <html>). The light
+   theme uses darker shades so accent text stays readable on white. --on-accent
+   is the text colour on an accent background (dark or white, whichever reads better). */
+:root[data-accent="green"]{--accent:#3fb950; --on-accent:#0b0f14}
+:root[data-theme="light"][data-accent="green"]{--accent:#1f9d49; --on-accent:#0b0f14}
+:root[data-accent="blue"]{--accent:#4a8cf7; --on-accent:#0b0f14}
+:root[data-theme="light"][data-accent="blue"]{--accent:#1d64d8; --on-accent:#ffffff}
+:root[data-accent="red"]{--accent:#f0524f; --on-accent:#0b0f14}
+:root[data-theme="light"][data-accent="red"]{--accent:#d03030; --on-accent:#ffffff}
+:root[data-accent="orange"]{--accent:#ff8c2e; --on-accent:#0b0f14}
+:root[data-theme="light"][data-accent="orange"]{--accent:#d9620a; --on-accent:#0b0f14}
+:root[data-accent="yellow"]{--accent:#f2c418; --on-accent:#0b0f14}
+:root[data-theme="light"][data-accent="yellow"]{--accent:#a88000; --on-accent:#0b0f14}
+:root[data-accent="green-muted"]{--accent:#7fa888; --on-accent:#0b0f14}
+:root[data-theme="light"][data-accent="green-muted"]{--accent:#557a5f; --on-accent:#ffffff}
+:root[data-accent="blue-muted"]{--accent:#7f9cc4; --on-accent:#0b0f14}
+:root[data-theme="light"][data-accent="blue-muted"]{--accent:#4f6f99; --on-accent:#ffffff}
+:root[data-accent="red-muted"]{--accent:#c48585; --on-accent:#0b0f14}
+:root[data-theme="light"][data-accent="red-muted"]{--accent:#9a5555; --on-accent:#ffffff}
+:root[data-accent="orange-muted"]{--accent:#c99a78; --on-accent:#0b0f14}
+:root[data-theme="light"][data-accent="orange-muted"]{--accent:#9c6c47; --on-accent:#ffffff}
+:root[data-accent="yellow-muted"]{--accent:#c4b57a; --on-accent:#0b0f14}
+:root[data-theme="light"][data-accent="yellow-muted"]{--accent:#857537; --on-accent:#ffffff}
 *{box-sizing:border-box}
 html,body{margin:0; height:100%; overflow-x:hidden}
 body{
@@ -28,7 +51,7 @@ header h1{font-size:16px; margin:0; letter-spacing:.3px; white-space:nowrap}
 header .sub{color:var(--dim); font-size:12px; flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 @media (max-width:480px){ header .sub{visibility:hidden} }   /* keeps the button pushed right */
 #casesBtn{
-  background:var(--accent); color:#04140a; border:none; font-weight:700;
+  background:var(--accent); color:var(--on-accent); border:none; font-weight:700;
   border-radius:9px; padding:9px 14px; font-size:14px; cursor:pointer; white-space:nowrap;
 }
 #casesBtn:active{transform:translateY(1px)}
@@ -81,7 +104,7 @@ main{
   border-left:1px solid var(--line); padding:9px 0; font-size:13px; cursor:pointer;
 }
 .segmented button:first-child{border-left:0}
-.segmented button.on{background:var(--accent); color:#04140a; font-weight:700}
+.segmented button.on{background:var(--accent); color:var(--on-accent); font-weight:700}
 .puzzlepick{padding:10px 14px; border-bottom:1px solid var(--line)}
 .pagenote{width:100%; color:var(--dim); font-size:11px; line-height:1.5; padding:2px 4px 0}
 .pagenote:empty{display:none}
@@ -119,7 +142,7 @@ main{
 .mv.rewind i{font-size:17px; vertical-align:-2px}
 .mv.rewind.at{color:var(--dim)}
 .mv.done{color:var(--txt)}
-.mv.next{background:var(--accent); color:#04140a; font-weight:700; box-shadow:0 0 0 2px rgba(63,185,80,.3)}
+.mv.next{background:var(--accent); color:var(--on-accent); font-weight:700; box-shadow:0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent)}
 
 /* Icons */
 button i{vertical-align:middle; line-height:1}
@@ -152,6 +175,16 @@ button i{vertical-align:middle; line-height:1}
 .viewname.show{opacity:1; transform:none}
 .speed{display:flex; align-items:center; gap:10px; color:var(--dim); font-size:12px; width:100%; max-width:340px}
 .speed input{flex:1 1 auto; accent-color:var(--accent)}
+.swatches{display:grid; grid-template-columns:repeat(5, 1fr); gap:8px; justify-items:center}
+.swatches button{
+  width:34px; height:34px; border-radius:50%; border:2px solid transparent; padding:0; cursor:pointer;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.15); -webkit-tap-highlight-color:transparent;
+}
+.swatches button{background:var(--sw-d)}
+:root[data-theme="light"] .swatches button{background:var(--sw-l)}
+.swatches button.on{border-color:var(--txt); box-shadow:inset 0 0 0 2px var(--panel)}
+.swatches button:focus:not(:focus-visible){outline:none}
+.swatchlabel{font-size:11px; color:var(--dim); margin:8px 0 4px}
 .hint{color:var(--dim); font-size:11px; text-align:center; max-width:440px}
 
 /* Drawer */
@@ -220,7 +253,7 @@ button i{vertical-align:middle; line-height:1}
   flex:1 1 0; background:var(--panel2); color:var(--txt); border:1px solid var(--line);
   border-radius:9px; padding:10px 8px; font-size:14px; cursor:pointer;
 }
-.btnrow button.strong{background:var(--accent); color:#04140a; border-color:var(--accent); font-weight:700}
+.btnrow button.strong{background:var(--accent); color:var(--on-accent); border-color:var(--accent); font-weight:700}
 .btnrow button i{font-size:16px}
 .drillstat{color:var(--dim); font-size:12px; margin-top:10px}
 .drillstat[hidden]{display:none}
