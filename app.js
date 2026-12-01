@@ -17,7 +17,7 @@ import { buildModel, DESIGNS } from './models.js?v=26';   // bump with app.js
     get(k){ try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v){ try { localStorage.setItem(k, v); } catch { /* private mode: not saved */ } },
   };
-  const PUZZLE_ORDER = ['cube2', 'cube2Ortega', 'cube3', 'skewbBeginner', 'skewb', 'pyraminx'].filter(id => window.PUZZLES && window.PUZZLES[id]);
+  const PUZZLE_ORDER = ['cube2', 'cube2Ortega', 'cube2CLL', 'cube3', 'skewbBeginner', 'skewb', 'pyraminx'].filter(id => window.PUZZLES && window.PUZZLES[id]);
   let P = window.PUZZLES[store.get('trainer-puzzle')] || window.PUZZLES.cube3 || window.PUZZLES[PUZZLE_ORDER[0]];
 
   /* ---------- Scene ---------- */
@@ -217,7 +217,7 @@ import { buildModel, DESIGNS } from './models.js?v=26';   // bump with app.js
     shown = 0;
     render(state);
     $('caseTitle').textContent = c.title ? `${c.title}` : `Case ${c.num} · ${c.group}`;
-    $('casesLabel').textContent = `${P.name} · ${c.title ? c.title.split(' ')[0] : c.num}`;
+    $('casesLabel').textContent = `${P.name} · ${c.title ? c.title.split(' · ')[0] : c.num}`;
     store.set('trainer-case-' + P.id, String(c.num));
     refreshCaseText();
     updateProgress();

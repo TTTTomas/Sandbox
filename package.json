@@ -6,6 +6,7 @@
     "test": "node --test test/*.test.js",
     "gen-f2l": "node tools/gen-f2l-cases.js",
     "gen-skewb": "node --max-old-space-size=4096 tools/gen-skewb-cases.js",
-    "gen-pyraminx": "node --max-old-space-size=4096 tools/gen-pyraminx-cases.js"
+    "gen-pyraminx": "node --max-old-space-size=4096 tools/gen-pyraminx-cases.js",
+    "gen-cll": "node tools/gen-cll-cases.js"
   }
 }
