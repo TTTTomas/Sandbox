@@ -102,6 +102,7 @@ function cube3Model(P, cssVar, stickerless, { spacing = 1, size = 1 } = {}){
     '+z': [[0,0, OUT], [0, 0, 0]],          '-z': [[0,0,-OUT], [0, Math.PI, 0]],
   };
   const DIRVEC = Object.fromEntries(Object.entries(DIRS).map(([d, v]) => [d, new THREE.Vector3(...v)]));
+  const stickerJobs = [];
   const pieces = HOMES.map(p => {
     const obj = new THREE.Group();
     obj.position.set(...home(p));
@@ -191,6 +192,52 @@ function planeVertices(planes){
   }
   return out;
 }
+// drop vertices that make an edge shorter than minLen (or no turn), keeping the outline
+const simplifyPolygon = (pts, minLen) => {
+  let out = pts.slice(), changed = true;
+  while (changed && out.length > 3){
+    changed = false;
+    for (let i = 0; i < out.length && out.length > 3; i++){
+      const a = out[(i + out.length - 1) % out.length], b = out[i], c = out[(i + 1) % out.length];
+      const turn = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+      if (b.distanceTo(c) < minLen || Math.abs(turn) < 1e-6){
+        // replace the short edge b-c by the point where its neighbouring edges meet
+        const d = out[(i + 2) % out.length], m = lineMeet(a, b, c, d) || b.clone().add(c).multiplyScalar(0.5);
+        out.splice(i, 1, m); out.splice((i + 1) % out.length, 1);
+        changed = true; break;
+      }
+    }
+  }
+  return out;
+};
+const lineMeet = (a, b, c, d) => {   // line a-b with line c-d
+  const r = b.clone().sub(a), s = d.clone().sub(c), den = r.x * s.y - r.y * s.x;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((c.x - a.x) * s.y - (c.y - a.y) * s.x) / den;
+  return a.clone().addScaledVector(r, t);
+};
+// how far each side of the inner polygon F lies inside the matching (parallel) side of R
+const edgeGap = (R, F) => {
+  let worst = 0;
+  F.forEach((a, i) => {
+    const e = F[(i + 1) % F.length].clone().sub(a).normalize();
+    let best = null, par = -1;
+    R.forEach((r, k) => {
+      const f = R[(k + 1) % R.length].clone().sub(r).normalize(), x = e.dot(f);
+      if (x > par){ par = x; best = r; }
+    });
+    if (par > 0.99) worst = Math.max(worst, Math.abs(e.x * (best.y - a.y) - e.y * (best.x - a.x)));
+  });
+  return worst;
+};
+// move every side of a convex CCW polygon in by k
+const insetPolygon = (pts, k) => {
+  const n = pts.length, lines = pts.map((a, i) => {
+    const b = pts[(i + 1) % n], e = b.clone().sub(a).normalize(), inward = new THREE.Vector2(-e.y, e.x).multiplyScalar(k);
+    return [a.clone().add(inward), b.clone().add(inward)];
+  });
+  return lines.map((l, i) => lineMeet(...lines[(i + n - 1) % n], ...l) || l[0]);
+};
 const sortCCW = pts2 => {
   const c = pts2.reduce((a, b) => a.add(b), new THREE.Vector2()).divideScalar(pts2.length);
   return pts2.sort((a, b) => Math.atan2(a.y - c.y, a.x - c.x) - Math.atan2(b.y - c.y, b.x - c.x));
@@ -229,12 +276,14 @@ function polytopeModel(P, cssVar, stickerless, spec){
     return out;
   };
 
+  const stickerJobs = [];
   const pieces = HOMES.map(p => {
     const obj = new THREE.Group();
     const diskN = spec.diskNormal ? spec.diskNormal(p) : null;
     const reach = m => diskN ? DISK_ROUND * Math.sqrt(Math.max(0, 1 - Math.pow(m.dot(diskN), 2))) : 0;
     // push every plane in by what the inflation adds back (sphere, disk) and the gap/inset
-    const planes = spec.planes(p).map(q => ({ ...q, d: q.d - ROUND - reach(q.n) - (q.outer ? EDGE_INSET : GAP/2) }));
+    const raw = spec.planes(p);
+    const planes = raw.map(q => ({ ...q, d: q.d - ROUND - reach(q.n) - (q.outer ? EDGE_INSET : GAP/2) }));
     const core = planeVertices(planes);
     const offsets = diskN ? disk(diskN) : [new THREE.Vector3()];
     const pts = [];
@@ -267,14 +316,20 @@ function polytopeModel(P, cssVar, stickerless, spec){
           }));
           shape = roundedPolygonShape(pts2, o);
         } else {
-          // triangle shrunk toward its incentre by the inset
-          const [A,B,C] = poly, a = B.distanceTo(C), b = A.distanceTo(C), cc = A.distanceTo(B);
-          const In = A.clone().multiplyScalar(a).add(B.clone().multiplyScalar(b)).add(C.clone().multiplyScalar(cc)).divideScalar(a+b+cc);
-          const sp = (a+b+cc)/2, r = Math.sqrt(sp*(sp-a)*(sp-b)*(sp-cc)) / sp;
-          const k = Math.max(0.1, (r - ST_INSET) / r);
-          const pts2 = sortCCW(poly.map(v => { const q = In.clone().add(v.clone().sub(In).multiplyScalar(k)).sub(I);
-                                               return new THREE.Vector2(q.dot(U), q.dot(W)); }));
-          shape = roundedPolygonShape(pts2, ST_ROUND);
+          // a plain sticker: the piece's exact share of the face (from the uncut planes),
+          // shrunk by one border width for the whole puzzle, set once all pieces are known
+          const to2 = v => { const q = v.clone().sub(I); return new THREE.Vector2(q.dot(U), q.dot(W)); };
+          const rawFace = planeVertices(raw).filter(v => Math.abs(n.dot(v) - raw[planes.indexOf(pl)].d) < 1e-6);
+          const job = { R: simplifyPolygon(sortCCW(rawFace.map(to2)), 0.03),
+                        F: simplifyPolygon(sortCCW(poly.map(to2)), 0.03), mat: stickerMaterial() };
+          stickerJobs.push(job);
+          const mesh = new THREE.Mesh(new THREE.BufferGeometry(), job.mat);
+          job.mesh = mesh;
+          mesh.matrixAutoUpdate = false;
+          mesh.matrix.makeBasis(U, W, n).setPosition(I.clone().add(n.clone().multiplyScalar(LIFT)));
+          obj.add(mesh);
+          faces[pl.outer] = job.mat;
+          continue;
         }
         const mat = stickerMaterial();
         const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape, 8), mat);
@@ -288,6 +343,11 @@ function polytopeModel(P, cssVar, stickerless, spec){
     inner.add(obj);
     return { pos:p, key:vkey(p), obj, faces, paint };
   });
+  // All plain stickers get the same border, as on a real puzzle: wide enough that
+  // every sticker stays on the flat part of its piece (a sharp edge rounds off more
+  // of the face than an open one).
+  const border = Math.max(0, ...stickerJobs.map(j => edgeGap(j.R, j.F))) + ST_INSET;
+  for (const j of stickerJobs) j.mesh.geometry = new THREE.ShapeGeometry(roundedPolygonShape(insetPolygon(j.R, border), ST_ROUND), 8);
 
   let last = null, lastCase = null;
   return {
