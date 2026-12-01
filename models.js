@@ -248,12 +248,13 @@ const sortCCW = pts2 => {
      planes(p) -> [{ n: unit Vector3, d, outer?: faceKey }]   raw bounding planes of the piece at p
      diskNormal(p) -> unit Vector3 | null                       in-plane rounding (Skewb centres)
      dimmable(p, case) -> bool                                  grey this piece for this case
+     round (optional): radius of the rounded edges (default 0.06)
    } */
 function polytopeModel(P, cssVar, stickerless, spec){
   const { COLORS, HOMES, turnSpec, turns, vkey } = P;
   const GAP = 0.004;          // hairline between neighbouring pieces (they touch, like a real puzzle)
   const EDGE_INSET = 0.012;   // pull the outer faces in a touch (like the 3x3's 0.97 pieces)
-  const ROUND = 0.06;         // radius of the rounded edges and corners
+  const ROUND = spec.round ?? 0.06;   // radius of the rounded edges and corners
   const DISK_ROUND = 0.24;    // in-plane corner radius where a piece uses a disk (Skewb centre plates)
   const ST_INSET = 0.012;     // sticker inset from the flat part of the face
   const ST_ROUND = 0.06;      // sticker corner radius (triangles)
@@ -412,6 +413,10 @@ function pyraminxModel(P, cssVar, stickerless){
   const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, ey, ez).transpose());
   return polytopeModel(P, cssVar, stickerless, {
     size: 1.22,
+    // Tight rounding: the Pyraminx's sharp (70.5°) edges round off far more of a
+    // tip or edge than of a centre, whose sides meet at open angles. A large
+    // radius would let the centres look much bigger, which a real one doesn't.
+    round: 0.022,
     position: new THREE.Vector3(0, -1.22 * (s3 - 1/s3) / 2, 0),   // centre the tetrahedron's height in view
     quaternion: q,
     planes: p => {
