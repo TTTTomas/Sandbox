@@ -42,9 +42,14 @@
 :root[data-accent="orange-soft"], :root[data-theme="light"][data-accent="orange-soft"]{--accent:#c99a78; --on-accent:#0b0f14}
 :root[data-accent="yellow-soft"], :root[data-theme="light"][data-accent="yellow-soft"]{--accent:#c4b57a; --on-accent:#0b0f14}
 *{box-sizing:border-box}
-html,body{margin:0; height:100%; overflow-x:hidden}
+/* The page background lives on <html> and on a fixed layer behind everything
+   (body::before, with the lights), not on <body>: with both html and body set
+   to height:100% and overflow hidden, body became the scroller on long pages
+   and iOS Safari then showed white behind the glass. */
+html{margin:0; background:var(--bg); overflow-x:hidden}
+body{margin:0; overflow-x:clip}
 body{
-  background:radial-gradient(120% 120% at 50% 0%, var(--bg2) 0%, var(--bg) 60%);
+  background:transparent;
   color:var(--txt);
   font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   min-height:100vh; min-height:100dvh; display:flex; flex-direction:column;
@@ -336,7 +341,7 @@ header{box-shadow:inset 0 -1px 0 var(--glass-line)}
 /* ---------- Lights: soft coloured glows behind everything (theme panel) ---------- */
 body::before{
   content:''; position:fixed; inset:0; z-index:-1; pointer-events:none;
-  background:var(--lights, none);
+  background:var(--lights, none), radial-gradient(120% 120% at 50% 0%, var(--bg2) 0%, var(--bg) 60%);
 }
 .lightsrow{display:flex; gap:8px}
 .lightsrow button{
