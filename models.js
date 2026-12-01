@@ -549,7 +549,7 @@ function pyraminxModel(P, cssVar, stickerless){
   const [ex, ey, ez] = P.BASIS.map(V3);
   const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, ey, ez).transpose());
   return polytopeModel(P, cssVar, stickerless, {
-    size: 1.22,
+    size: 1.45,
     logoSize: 0.31,
     // the logo on a centre points toward that centre's own tip
     logoUp: (p, spot) => V3(p).multiplyScalar(2).sub(spot.c),
@@ -557,7 +557,9 @@ function pyraminxModel(P, cssVar, stickerless){
     // tip or edge than of a centre, whose sides meet at open angles. A large
     // radius would let the centres look much bigger, which a real one doesn't.
     round: 0.022,
-    position: new THREE.Vector3(0, -1.22 * (s3 - 1/s3) / 2, 0),   // centre the tetrahedron's height in view
+    // as large as the 3x3 allows (its farthest point no further out, so turns and drags
+    // never clip), nudged down a little so the tetrahedron sits in the middle of the view
+    position: new THREE.Vector3(0, -0.2, 0),
     quaternion: q,
     planes: p => {
       const Pv = V3(p), planes = [];
