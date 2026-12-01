@@ -1,0 +1,19 @@
+# F2L Trainer — todo
+
+## Training features
+- [ ] **Practice mode**: show the case, hide the algorithm; tap to reveal (optionally the first move only, as a hint).
+- [ ] **Random drill**: random case from the groups you pick; mark cases as learned; progress saved on the device.
+- [ ] **Case pictures**: small top-down diagram per case in the case list (recognition is visual, not text).
+- [ ] **Recognition view**: the default angle hides back/left stickers (e.g. case 1: the white sticker faces the back). Consider a second view or the diagrams above.
+- [ ] **Algorithm phases**: show where the pair is built and where it is inserted.
+- [ ] **Alternative algorithms**: hand-picked favourites next to the solver's pick. Some solver picks are R2-heavy (cases 30, 39) and differ from common F2L sheets. Swap freely: `npm test` checks every algorithm.
+- [ ] **Slot selector** (front-left, back-right, back-left) as the physically meaningful version of the hidden Mirror toggle.
+
+## Technical
+- [ ] Replace the Phosphor icon font (CDN) with inline SVGs for the ~8 icons used.
+- [ ] Decide on three.js: keep the unpkg import map, or vendor a pinned copy into the repo (no CDN dependency).
+- [ ] Remove dead code if the features above don't use it: hidden Mirror toggle, hidden case search.
+- [ ] Move the trainer into its own folder or repo (it shares the repo root with an unrelated SproutCore app, and GitHub Pages publishes both).
+- [ ] Replace the manual `?v=N` cache-busting with one version constant or a tiny build step.
+- [ ] Wrap `localStorage` calls in try/catch (some private-browsing modes throw).
+- [ ] Add `aria-label`s to the icon-only buttons.
