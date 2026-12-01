@@ -38,29 +38,53 @@
   const outerDirs = p => Object.keys(DV).filter(d => DV[d].some((v,i) => v !== 0 && v === p[i]));
   const isCorner = p => p.every(v => v !== 0);
 
-  // move -> the corner it turns around
+  // WCA move -> the corner it turns around
   const AXIS = { R:[1,-1,-1], L:[-1,-1,1], U:[-1,1,-1], B:[-1,-1,-1] };
-  const ROT = {};
-  for (const f in AXIS){ ROT[f] = rotMatrix(AXIS[f], -120); ROT[f+"'"] = rotMatrix(AXIS[f], 120); }
-  // pieces a move turns: everything on the corner's side of the cut through the centre
+  // pieces a WCA move turns: everything on the corner's side of the cut through the centre
   const moves = (letter, p) => dot(AXIS[letter], p) > 0;
 
-  function solvedState(){
+  /* Every token is a rotation: { axis, deg, whole }. Clockwise looking at a
+     corner = -120 degrees about the axis pointing out through that corner.
+     - WCA: R, L, U, B and their primes.
+     - Beginner guide (speedcube.com.au 4-step method, puzzle held face-on): the
+       guide's arrows on the two top-front corners. R↓ turns the top-front-right
+       corner so the front moves toward the right; L↓ the top-front-left corner so
+       the front moves toward the left; R↑ / L↑ turn them back.
+     - turn→ / turn←: the whole puzzle about the vertical axis, front face going
+       right / left (a regrip, not a move). */
+  const TOKENS = {};
+  for (const f in AXIS){
+    TOKENS[f]     = { axis:AXIS[f], deg:-120 };
+    TOKENS[f+"'"] = { axis:AXIS[f], deg: 120 };
+  }
+  Object.assign(TOKENS, {
+    'R↓': { axis:[1,1,1],  deg: 120 }, 'R↑': { axis:[1,1,1],  deg:-120 },
+    'L↓': { axis:[-1,1,1], deg:-120 }, 'L↑': { axis:[-1,1,1], deg: 120 },
+    'turn→': { axis:[0,1,0], deg: 90, whole:true }, 'turn←': { axis:[0,1,0], deg:-90, whole:true },
+  });
+  const INVERSE = { 'R↓':'R↑', 'R↑':'R↓', 'L↓':'L↑', 'L↑':'L↓', 'turn→':'turn←', 'turn←':'turn→' };
+  const ROT = {};
+  for (const t in TOKENS) ROT[t] = rotMatrix(TOKENS[t].axis, TOKENS[t].deg);
+  const turnSpec = tok => { const t = TOKENS[tok]; if (!t) throw new Error('Skewb: unknown move ' + tok); return t; };
+  const turns = (tok, p) => { const t = turnSpec(tok); return t.whole || dot(t.axis, p) > 0; };
+
+  // solved puzzle; colours = { dir: colour } for another way of holding it
+  function solvedState(colours = SOLVED_COLOR){
     const s = {};
     for (const p of HOMES){
       const f = {};
-      for (const d of outerDirs(p)) f[d] = SOLVED_COLOR[d];
+      for (const d of outerDirs(p)) f[d] = colours[d];
       s[vkey(p)] = f;
     }
     return s;
   }
   function applyToken(state, tok){
-    const letter = tok[0], M = ROT[tok.endsWith("'") ? letter+"'" : letter];
-    if (!M) throw new Error('Skewb: unknown move ' + tok);
+    const M = ROT[tok];
+    turnSpec(tok);
     const ns = {};
     for (const k in state){
       const p = k.split(',').map(Number);
-      if (!moves(letter, p)){ ns[k] = state[k]; continue; }
+      if (!turns(tok, p)){ ns[k] = state[k]; continue; }
       const nf = {};
       for (const d in state[k]) nf[dirFromVec(mul(M, DV[d]))] = state[k][d];
       ns[vkey(mul(M, p))] = nf;
@@ -68,12 +92,15 @@
     return ns;
   }
   const parseAlg = s => s.trim().split(/\s+/).filter(Boolean);
-  const invertTok = t => t.endsWith("'") ? t[0] : t + "'";
+  const invertTok = t => INVERSE[t] || (t.endsWith("'") ? t[0] : t + "'");
   const invertAlg = toks => toks.slice().reverse().map(invertTok);
 
   const SOLVED = solvedState();
   const sameFaces = (a, b) => Object.keys(a).every(d => a[d] === b[d]);
   const isSolved = s => Object.keys(SOLVED).every(k => sameFaces(s[k], SOLVED[k]));
+  // solved in any orientation: every face one colour
+  const isSolvedAnyHold = s => Object.keys(DV).every(d => {
+    const cols = new Set(); for (const k in s) if (s[k][d] !== undefined) cols.add(s[k][d]); return cols.size === 1; });
   // first layer = white top centre + the 4 top corners
   const FIRST_LAYER = HOMES.filter(p => p[1] === 1).map(vkey);
   const isFirstLayerSolved = s => FIRST_LAYER.every(k => sameFaces(s[k], SOLVED[k]));
@@ -276,13 +303,14 @@
 
   window.PUZZLES = window.PUZZLES || {};
   window.PUZZLES.skewb = {
-    id: 'skewb', name: 'Skewb', method: 'Last layer (L2L)', subtitle: 'white first layer on top',
+    id: 'skewb', name: 'Skewb', method: 'L2L', subtitle: 'last two layers · white first layer on top',
     notation: 'WCA notation, held white top, green front. Each turn is 120° clockwise looking at its corner: '
             + 'R bottom-right-back, L bottom-front-left, U top-back-left, B bottom-back-left.',
     views: [ { id:'last',  label:'Last layer',  x: 30, y:-45 },
              { id:'first', label:'First layer', x:-30, y:-45 } ],
-    COLORS, HOMES, outerDirs, isCorner, AXIS, moves, vkey,
+    model: 'skewb',
+    COLORS, HOMES, outerDirs, isCorner, AXIS, moves, turns, turnSpec, vkey, sameFaces,
     solvedState, applyToken, parseAlg, invertTok, invertAlg,
-    isSolved, isFirstLayerSolved, caseSig, turnWholeY, CASES,
+    isSolved, isSolvedAnyHold, isFirstLayerSolved, caseSig, turnWholeY, CASES,
   };
 })();

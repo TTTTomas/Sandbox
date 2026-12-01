@@ -2,7 +2,7 @@
 
    buildModel(P, cssVar) returns:
      group           THREE.Group holding every piece (the app rotates its parent for the view)
-     render(state)   recolour the stickers from an engine state
+     render(state, c) recolour the stickers from an engine state (c: current case, optional)
      setTheme()      re-read theme colours (piece body, dimmed stickers)
      turn(tok)       { axis: unit THREE.Vector3, angle: radians, pieces: Object3D[] }
      settle(pieces)  put turned pieces back at their home spots (render() then recolours)
@@ -37,7 +37,7 @@ function roundedPolygonShape(pts, r){
 }
 
 export function buildModel(P, cssVar){
-  return P.id === 'skewb' ? skewbModel(P, cssVar) : cube3Model(P, cssVar);
+  return (P.model || P.id) === 'skewb' ? skewbModel(P, cssVar) : cube3Model(P, cssVar);
 }
 
 /* ---------------- 3x3: rounded dice pieces with inset stickers ---------------- */
@@ -102,7 +102,7 @@ function cube3Model(P, cssVar){
    vertex, the three neighbouring edge midpoints and the centre; a centre is the
    square pyramid on its face's edge midpoints, with its apex at the centre. */
 function skewbModel(P, cssVar){
-  const { COLORS, HOMES, outerDirs, AXIS, moves, vkey } = P;
+  const { COLORS, HOMES, outerDirs, turnSpec, turns, vkey } = P;
   const SIZE = 1.30;       // half the puzzle's width (corner-on it stands taller than the 3x3)
   const SHRINK = 0.955;    // pieces shrink toward their own centre: the gaps
   const INSET = 0.085;     // sticker inset from the piece's outer edge
@@ -174,18 +174,25 @@ function skewbModel(P, cssVar){
     return { pos:p, key:vkey(p), obj, faces };
   });
 
-  let last = null;
+  let last = null, lastCase = null;
   return {
     group,
-    render(state){
-      last = state;
-      for (const c of pieces) for (const d in c.faces) c.faces[d].color.set(COLORS[state[c.key][d]]);
+    render(state, cs){
+      last = state; lastCase = cs;
+      // a case can grey out what its step doesn't use (like the guide's pictures)
+      const dim = cs && cs.dim === 'centres' ? cssVar('--dim-piece') : null;
+      for (const c of pieces){
+        const isCentre = c.pos.filter(v => v !== 0).length === 1;
+        for (const d in c.faces) c.faces[d].color.set(dim && isCentre ? dim : COLORS[state[c.key][d]]);
+      }
     },
-    setTheme(){ bodyMat.color.set(cssVar('--cube-core') || '#0a0c10'); if (last) this.render(last); },
+    setTheme(){ bodyMat.color.set(cssVar('--cube-core') || '#0a0c10'); if (last) this.render(last, lastCase); },
+    // the engine's turn definition drives the animation too: WCA moves, the
+    // beginner guide's corner turns, and whole-puzzle turns
     turn(tok){
-      const letter = tok[0];
-      return { axis: V(AXIS[letter]).normalize(), angle: rad(tok.endsWith("'") ? 120 : -120),
-               pieces: pieces.filter(c => moves(letter, c.pos)).map(c => c.obj) };
+      const t = turnSpec(tok);
+      return { axis: V(t.axis).normalize(), angle: rad(t.deg),
+               pieces: pieces.filter(c => turns(tok, c.pos)).map(c => c.obj) };
     },
     settle(objs){
       for (const c of pieces) if (objs.includes(c.obj)){ c.obj.position.set(0,0,0); c.obj.quaternion.identity(); }

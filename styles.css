@@ -212,3 +212,12 @@ body.mode-drill .grouphdr{cursor:pointer}
 body.mode-drill .grouphdr .incl{display:inline}
 body.mode-drill .grouphdr.off .incl i{color:var(--dim)}
 body.mode-drill .grouphdr.off, body.mode-drill .case.off{opacity:.45}
+
+/* intuitive steps: collapsed heading in the case menu */
+details.intuitive{margin:10px 6px 4px; border:1px solid var(--line); border-radius:9px; background:var(--panel2)}
+details.intuitive summary{cursor:pointer; padding:10px 12px; font-size:12px; text-transform:uppercase;
+  letter-spacing:.6px; color:var(--dim); list-style-position:inside}
+details.intuitive .tag{text-transform:none; letter-spacing:0; font-size:11px; color:var(--accent);
+  border:1px solid var(--accent); border-radius:999px; padding:1px 7px; margin-left:4px}
+details.intuitive p{margin:0; padding:0 12px 12px; font-size:13px; line-height:1.5; color:var(--txt)}
+.segmented button{white-space:nowrap}

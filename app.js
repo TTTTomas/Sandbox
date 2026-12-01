@@ -7,7 +7,7 @@
      CASES: [{ num, group, alg, toks, desc }]
    Its 3D model lives in models.js (buildModel). */
 import * as THREE from 'three';
-import { buildModel } from './models.js?v=16';   // bump with app.js
+import { buildModel } from './models.js?v=18';   // bump with app.js
 
 (function () {
   "use strict";
@@ -17,7 +17,7 @@ import { buildModel } from './models.js?v=16';   // bump with app.js
     get(k){ try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v){ try { localStorage.setItem(k, v); } catch { /* private mode: not saved */ } },
   };
-  const PUZZLE_ORDER = ['cube3', 'skewb'].filter(id => window.PUZZLES && window.PUZZLES[id]);
+  const PUZZLE_ORDER = ['cube3', 'skewbBeginner', 'skewb'].filter(id => window.PUZZLES && window.PUZZLES[id]);
   let P = window.PUZZLES[store.get('trainer-puzzle')] || window.PUZZLES[PUZZLE_ORDER[0]];
 
   /* ---------- Scene ---------- */
@@ -56,7 +56,7 @@ import { buildModel } from './models.js?v=16';   // bump with app.js
     frameQueued = true;
     requestAnimationFrame(() => { frameQueued = false; renderer.render(scene, camera); });
   }
-  function render(st){ model.render(st); draw(); }
+  function render(st){ model.render(st, current); draw(); }
   function refreshCubeTheme(){ if (model){ model.setTheme(); draw(); } }
 
   /* ---------- View (rotate + responsive size) ---------- */
@@ -208,13 +208,16 @@ import { buildModel } from './models.js?v=16';   // bump with app.js
     stopPlay();
     if (busy){ pending = () => loadCase(c); return; }
     current = c;
-    state = P.solvedState();
-    P.invertAlg(c.toks).forEach(t => state = P.applyToken(state, t));
+    if (c.start) state = JSON.parse(JSON.stringify(c.start));   // the puzzle's own start position
+    else {                                                       // or: the case is the algorithm undone
+      state = P.solvedState();
+      P.invertAlg(c.toks).forEach(t => state = P.applyToken(state, t));
+    }
     idx = 0;
     shown = 0;
     render(state);
-    $('caseTitle').textContent = `Case ${c.num} · ${c.group}`;
-    $('casesLabel').textContent = `${P.name} · ${c.num}`;
+    $('caseTitle').textContent = c.title ? `${c.title}` : `Case ${c.num} · ${c.group}`;
+    $('casesLabel').textContent = `${P.name} · ${c.title ? c.title.split(' ')[0] : c.num}`;
     store.set('trainer-case-' + P.id, String(c.num));
     refreshCaseText();
     updateProgress();
@@ -292,6 +295,15 @@ import { buildModel } from './models.js?v=16';   // bump with app.js
   /* ---------- Case drawer ---------- */
   function buildList(filter=''){
     const list = $('caselist'); list.innerHTML = '';
+    // steps solved by feel: a collapsed heading with tips, no cases
+    for (const st of (P.steps || []).filter(x => x.intuitive)){
+      const d = document.createElement('details');
+      d.className = 'intuitive';
+      d.innerHTML = `<summary><span></span> <span class="tag">intuitive</span></summary><p></p>`;
+      d.querySelector('summary span').textContent = st.group;
+      d.querySelector('p').textContent = st.text;
+      list.appendChild(d);
+    }
     const f = filter.trim().toLowerCase();
     let lastGroup = null;
     P.CASES.forEach(c => {
@@ -315,7 +327,7 @@ import { buildModel } from './models.js?v=16';   // bump with app.js
       el.className = 'case' + (current && current.num === c.num ? ' active' : '') + (excluded.has(c.group) ? ' off' : '');
       el.dataset.num = c.num;
       el.innerHTML =
-        `<div class="name"><span>Case ${c.num}${learned.has(c.sig) ? ' <span class="lbadge" title="Learned">✓</span>' : ''}</span>`
+        `<div class="name"><span>${c.title ? c.title : 'Case ' + c.num}${learned.has(c.sig) ? ' <span class="lbadge" title="Learned">✓</span>' : ''}</span>`
         + `<span>${c.toks.length} moves</span></div>`
         + `<div class="alg">${c.alg}</div>`
         + `<div class="cdesc">${c.desc}</div>`;
