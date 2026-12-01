@@ -83,7 +83,7 @@ const DIRS = { '+x':[1,0,0], '-x':[-1,0,0], '+y':[0,1,0], '-y':[0,-1,0], '+z':[0
 /* ---------------- 3x3: rounded dice pieces ---------------- */
 function cube3Model(P, cssVar, stickerless, { spacing = 1, size = 1 } = {}){
   const { COLORS, HOMES, outerDirs, LAYER, vkey, isTracked } = P;
-  const PIECE = 0.97, BEVEL = 0.10, STICKER = 0.84, ST_ROUND = 0.09, LIFT = 0.004;
+  const PIECE = 0.995, BEVEL = 0.10, STICKER = 0.84, ST_ROUND = 0.09, LIFT = 0.004;
 
   const root = new THREE.Group();
   root.scale.setScalar(size);
@@ -204,7 +204,7 @@ const sortCCW = pts2 => {
    } */
 function polytopeModel(P, cssVar, stickerless, spec){
   const { COLORS, HOMES, turnSpec, turns, vkey } = P;
-  const GAP = 0.032;          // gap between neighbouring pieces
+  const GAP = 0.004;          // hairline between neighbouring pieces (they touch, like a real puzzle)
   const EDGE_INSET = 0.012;   // pull the outer faces in a touch (like the 3x3's 0.97 pieces)
   const ROUND = 0.06;         // radius of the rounded edges and corners
   const DISK_ROUND = 0.24;    // in-plane corner radius where a piece uses a disk (Skewb centre plates)

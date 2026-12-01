@@ -23,6 +23,7 @@
 - [ ] **More puzzles / methods**: each is a plug-in (`puzzles/<id>.js` rules + cases, a model in `models.js`, a test file). E.g. 2x2 EG, 3x3 beginner.
 
 - [x] **Designs**: Stickers (black body, inset stickers) or Stickerless (coloured plastic) in settings; Skewb centre plates with strongly rounded corners.
+- [ ] **Stickerless Skewb centres**: the edge of each rounded centre plate looks slightly ragged (the per-vertex colour boundary); colour by face, or add vertices along the boundary.
 - [ ] **More designs**: e.g. white body with stickers, or a custom colour scheme.
 
 ## Technical
