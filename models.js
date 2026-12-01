@@ -3,7 +3,8 @@
    buildModel(P, cssVar, design) returns:
      group            THREE.Group holding every piece; turns happen in its frame
      root             (optional) the object to add to the scene, if not group itself
-     render(state, c) recolour the pieces from an engine state (c: current case, optional)
+     render(state, c, idx) recolour the pieces from an engine state (c: current case and
+                      idx: moves done, both optional; used to turn the logo with its piece)
      setTheme()       re-read theme colours (piece body, dimmed faces)
      turn(tok)        { axis: unit THREE.Vector3, angle: radians, pieces: Object3D[] }
      settle(pieces)   put turned pieces back at their home spots (render() then recolours)
@@ -120,6 +121,27 @@ function makeLogo(P){
       mesh.visible = visible;
     },
     hide(){ mesh.visible = false; },
+    /* Which way the logo's top points now. The engine state doesn't record how a
+       one-colour centre is twisted, so: at the end of the case's algorithm the
+       logo is upright (baseUp); replay the algorithm backwards to the current
+       move (idx), turning the logo's direction whenever its piece turns.
+       moved(tok, key) -> { axis, angle } if that turn moves the piece at key. */
+    upNow(state, cs, idx, baseUp, moved){
+      const toks = cs && cs.toks;
+      if (!toks || idx == null) return baseUp(this.find(state));
+      let s = state;
+      for (let i = idx; i < toks.length; i++) s = P.applyToken(s, toks[i]);
+      let at = this.find(s);
+      if (!at) return baseUp(this.find(state));
+      const up = baseUp(at).clone();
+      for (let i = toks.length - 1; i >= idx; i--){
+        const inv = P.invertTok(toks[i]), t = moved(inv, at.key);
+        if (t) up.applyAxisAngle(t.axis, t.angle);
+        s = P.applyToken(s, inv); at = this.find(s);
+        if (!at) break;
+      }
+      return up;
+    },
   };
 }
 
@@ -189,22 +211,27 @@ function cube3Model(P, cssVar, stickerless, { spacing = 1, size = 1, logo: logoS
 
   // the logo: a share of the sticker's width (3x3 0.68, 2x2 0.61)
   const logo = makeLogo(P), LOGO_SIZE = STICKER * logoScale;
-  function placeLogo(state){
+  const baseUp = at => at.upFace ? DIRVEC[at.upFace] : new THREE.Vector3(...DEFAULT_UP[at.face]);
+  const moved = (tok, key) => {
+    const t = model.turn(tok), c = pieces.find(q => q.key === key);
+    return c && t.pieces.includes(c.obj) ? t : null;
+  };
+  function placeLogo(state, cs, idx){
     const at = logo.find(state);
     if (!at){ logo.hide(); return; }
     const c = pieces.find(q => q.key === at.key), n = DIRVEC[at.face];
-    const up = at.upFace ? DIRVEC[at.upFace] : new THREE.Vector3(...DEFAULT_UP[at.face]);
+    const up = logo.upNow(state, cs, idx, baseUp, moved);
     logo.place(c.obj, n.clone().multiplyScalar(OUT), n, up, LOGO_SIZE, isTracked(state[at.key]));
   }
 
-  let last = null;
+  let last = null, lastCase = null, lastIdx = null;
   const TURN = { R:['x',-90], L:['x',90], U:['y',-90], D:['y',90], F:['z',-90], B:['z',90],
                  x:['x',-90], y:['y',-90], z:['z',-90] };
   const AXES = { x:new THREE.Vector3(1,0,0), y:new THREE.Vector3(0,1,0), z:new THREE.Vector3(0,0,1) };
-  return {
+  const model = {
     group, root,
-    render(state){
-      last = state;
+    render(state, cs, idx){
+      last = state; lastCase = cs; lastIdx = idx;
       const dim = stickerless ? SL_DIM : cssVar('--dim-piece');
       for (const c of pieces){
         const f = state[c.key], shown = isTracked(f);
@@ -212,11 +239,11 @@ function cube3Model(P, cssVar, stickerless, { spacing = 1, size = 1, logo: logoS
         if (c.paint) c.paint(owner => col(owner ? colourOf(owner) : SL_CORE));
         else for (const d in c.faces) c.faces[d].color.set(colourOf(d));
       }
-      if (logo) placeLogo(state);
+      if (logo) placeLogo(state, cs, idx);
     },
     setTheme(){
       if (!stickerless) bodyMat.color.set(cssVar('--cube-core') || '#0a0c10');
-      if (last) this.render(last);
+      if (last) this.render(last, lastCase, lastIdx);
     },
     turn(tok){
       let [axis, ang] = TURN[tok[0]];
@@ -227,6 +254,7 @@ function cube3Model(P, cssVar, stickerless, { spacing = 1, size = 1, logo: logoS
       for (const c of pieces) if (objs.includes(c.obj)){ c.obj.position.set(...home(c.pos)); c.obj.rotation.set(0,0,0); }
     },
   };
+  return model;
 }
 
 /* ---------------- Rounded polytope pieces (Skewb, Pyraminx) ----------------
@@ -436,22 +464,32 @@ function polytopeModel(P, cssVar, stickerless, spec){
   for (const j of stickerJobs) j.mesh.geometry = new THREE.ShapeGeometry(roundedPolygonShape(insetPolygon(j.R, border), ST_ROUND), 8);
 
   const logo = makeLogo(P);
-  function placeLogo(state, cs){
+  const baseUp = at => {
+    const piece = pieces.find(q => q.key === at.key), spot = piece.logoAt[at.face];
+    return at.upFace ? piece.logoAt[at.upFace].n
+         : spec.logoUp ? spec.logoUp(piece.pos, spot)
+         : new THREE.Vector3(...(DEFAULT_UP[at.face] || [0,1,0]));
+  };
+  const moved = (tok, key) => {
+    const c = pieces.find(q => q.key === key);
+    if (!c || !turns(tok, c.pos)) return null;
+    const t = turnSpec(tok);
+    return { axis: V3(t.axis).normalize(), angle: rad(t.deg) };
+  };
+  function placeLogo(state, cs, idx){
     const at = logo.find(state);
     if (!at){ logo.hide(); return; }
     const piece = pieces.find(q => q.key === at.key), spot = piece && piece.logoAt[at.face];
     if (!spot){ logo.hide(); return; }
-    const up = at.upFace ? piece.logoAt[at.upFace].n
-             : spec.logoUp ? spec.logoUp(piece.pos, spot)
-             : new THREE.Vector3(...(DEFAULT_UP[at.face] || [0,1,0]));
+    const up = logo.upNow(state, cs, idx, baseUp, moved);
     logo.place(piece.obj, spot.c, spot.n, up, spot.size, !(spec.dimmable && spec.dimmable(piece.pos, cs)));
   }
 
-  let last = null, lastCase = null;
+  let last = null, lastCase = null, lastIdx = null;
   return {
     group: inner, root: group,
-    render(state, cs){
-      last = state; lastCase = cs;
+    render(state, cs, idx){
+      last = state; lastCase = cs; lastIdx = idx;
       const dim = stickerless ? SL_DIM : cssVar('--dim-piece');
       for (const c of pieces){
         const grey = spec.dimmable && spec.dimmable(c.pos, cs);
@@ -459,11 +497,11 @@ function polytopeModel(P, cssVar, stickerless, spec){
         if (c.paint) c.paint(owner => col(owner ? colourOf(owner) : SL_CORE));
         else for (const d in c.faces) c.faces[d].color.set(colourOf(d));
       }
-      if (logo) placeLogo(state, cs);
+      if (logo) placeLogo(state, cs, idx);
     },
     setTheme(){
       if (!stickerless) bodyMat.color.set(cssVar('--cube-core') || '#0a0c10');
-      if (last) this.render(last, lastCase);
+      if (last) this.render(last, lastCase, lastIdx);
     },
     // the engine's turn definitions drive the animation
     turn(tok){
