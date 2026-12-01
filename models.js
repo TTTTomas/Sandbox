@@ -132,14 +132,14 @@ export function buildModel(P, cssVar, design = 'stickers'){
   return m === 'skewb' ? skewbModel(P, cssVar, stickerless)
        : m === 'pyraminx' ? pyraminxModel(P, cssVar, stickerless)
        // a 2x2 is the corners of a 3x3 pushed together: half the spacing, drawn larger
-       : m === 'cube2' ? cube3Model(P, cssVar, stickerless, { spacing: 0.5, size: 1.45 })
+       : m === 'cube2' ? cube3Model(P, cssVar, stickerless, { spacing: 0.5, size: 1.45, logo: 0.61 })
        : cube3Model(P, cssVar, stickerless);
 }
 
 const DIRS = { '+x':[1,0,0], '-x':[-1,0,0], '+y':[0,1,0], '-y':[0,-1,0], '+z':[0,0,1], '-z':[0,0,-1] };
 
 /* ---------------- 3x3: rounded dice pieces ---------------- */
-function cube3Model(P, cssVar, stickerless, { spacing = 1, size = 1 } = {}){
+function cube3Model(P, cssVar, stickerless, { spacing = 1, size = 1, logo: logoScale = 0.68 } = {}){
   const { COLORS, HOMES, outerDirs, LAYER, vkey, isTracked } = P;
   const PIECE = 0.995, BEVEL = 0.10, STICKER = 0.84, ST_ROUND = 0.09, LIFT = 0.004;
 
@@ -187,8 +187,8 @@ function cube3Model(P, cssVar, stickerless, { spacing = 1, size = 1 } = {}){
     return { pos:p, key:vkey(p), obj, faces, paint };
   });
 
-  // the logo: about three quarters of a sticker
-  const logo = makeLogo(P), LOGO_SIZE = STICKER * 0.76;
+  // the logo: a share of the sticker's width (3x3 0.68, 2x2 0.61)
+  const logo = makeLogo(P), LOGO_SIZE = STICKER * logoScale;
   function placeLogo(state){
     const at = logo.find(state);
     if (!at){ logo.hide(); return; }
@@ -492,7 +492,7 @@ function skewbModel(P, cssVar, stickerless){
       return planes;
     },
     diskNormal: p => isCentre(p) ? V3(p) : null,
-    logoSize: 0.78,
+    logoSize: 0.47,
     // a case can grey out what its step doesn't use (like the beginner guide's pictures)
     dimmable: (p, cs) => !!(cs && cs.dim === 'centres' && isCentre(p)),
   });
