@@ -12,6 +12,25 @@
   const DIRCLASS = {'+x':'f-px','-x':'f-nx','+y':'f-py','-y':'f-ny','+z':'f-pz','-z':'f-nz'};
   const baseT = p => `translate3d(${p[0]*S}px, ${-p[1]*S}px, ${p[2]*S}px)`;
 
+  // Inner (dark) faces seal the cube's interior so nothing shows through the gaps,
+  // even mid-turn. Each edge of an inner face reaches the neighbouring piece
+  // (half a cell, 30px) so neighbours tile seamlessly, except an edge that faces
+  // the cube's surface, which stops at the piece's depth (--fh) so it can't poke out.
+  // LOCAL maps a face's own x / y axes (CSS y points down) to [world axis, sign].
+  const LOCAL = {
+    '+z':[[0, 1],[1,-1]], '-z':[[0,-1],[1,-1]], '+x':[[2,-1],[1,-1]],
+    '-x':[[2, 1],[1,-1]], '+y':[[0, 1],[2, 1]], '-y':[[0, 1],[2,-1]],
+  };
+  function sizeInnerFace(f, p, d){
+    const ext = (axis, sign) => p[axis] === sign ? 'var(--fh)' : `${S/2}px`;
+    const [[ax, sx], [ay, sy]] = LOCAL[d];
+    const right = ext(ax, sx), left = ext(ax, -sx), down = ext(ay, sy), up = ext(ay, -sy);
+    f.style.width  = `calc(${left} + ${right})`;
+    f.style.height = `calc(${up} + ${down})`;
+    f.style.margin = `calc(-1 * ${up}) 0 0 calc(-1 * ${left})`;
+    f.style.background = 'var(--cube-core)';
+  }
+
   // Each piece is a full solid block: outer faces carry colour, inner faces are
   // the dark core. Solid blocks (+ backface-hidden colour tiles) prevent both
   // the see-through flicker on turns and colour leaking through the gaps.
@@ -24,7 +43,7 @@
     ALLDIRS.forEach(d => {
       const f = document.createElement('div');
       if (outer.has(d)){ f.className = 'face ' + DIRCLASS[d]; faces[d] = f; }
-      else { f.className = 'face inner ' + DIRCLASS[d]; f.style.background = 'var(--cube-core)'; }
+      else { f.className = 'face inner ' + DIRCLASS[d]; sizeInnerFace(f, p, d); }
       el.appendChild(f);
     });
     cubeEl.appendChild(el);
