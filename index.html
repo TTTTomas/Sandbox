@@ -13,7 +13,7 @@
 <title>F2L Trainer · Speedcubing</title>
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
-<link rel="stylesheet" href="styles.css?v=14">
+<link rel="stylesheet" href="styles.css?v=15">
 </head>
 <body>
 
@@ -49,7 +49,7 @@
 </div>
 
 <main>
-  <div class="scene" id="scene"><div class="cube" id="cube"></div></div>
+  <div class="scene" id="scene"></div>
 
   <div class="viewbtns">
     <button data-view="topfront">Top / F-R</button>
@@ -73,7 +73,13 @@
   </div>
 </main>
 
+<script type="importmap">
+{ "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
 <script src="engine.js?v=13"></script>
-<script src="app.js?v=14"></script>
+<script type="module" src="app.js?v=15"></script>
 </body>
 </html>

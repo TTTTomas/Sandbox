@@ -1,75 +1,132 @@
-/* F2L Trainer — UI: 3D cube rendering, animation, controls, responsive layout. */
+/* F2L Trainer — UI: 3D cube (three.js / WebGL), animation, controls, layout. */
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
 (function () {
   "use strict";
   const F = window.F2L;
   const { COLORS, HOMES, outerDirs, LAYER, vkey, isTracked } = F;
   const $ = id => document.getElementById(id);
+  const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-  /* ---------- Cube DOM ---------- */
-  const S = 60;                          // lattice spacing (face size/depth set in CSS)
-  const cubeEl = $('cube');
-  const ALLDIRS = ['+x','-x','+y','-y','+z','-z'];
-  const DIRCLASS = {'+x':'f-px','-x':'f-nx','+y':'f-py','-y':'f-ny','+z':'f-pz','-z':'f-nz'};
-  const baseT = p => `translate3d(${p[0]*S}px, ${-p[1]*S}px, ${p[2]*S}px)`;
+  /* ---------- Piece shape (all sizes relative to the 1.0 lattice spacing) ----------
+     Each piece is a rounded "dice" body with inset, rounded-corner stickers. */
+  const PIECE   = 0.97;   // body size (gap between pieces = 1 - PIECE)
+  const BEVEL   = 0.10;   // body edge/corner radius
+  const STICKER = 0.84;   // sticker size
+  const ST_ROUND = 0.09;  // sticker corner radius
+  const LIFT = 0.004;     // sticker height above the body face
 
-  // Inner (dark) faces seal the cube's interior so nothing shows through the gaps,
-  // even mid-turn. Each edge of an inner face reaches the neighbouring piece
-  // (half a cell, 30px) so neighbours tile seamlessly, except an edge that faces
-  // the cube's surface, which stops at the piece's depth (--fh) so it can't poke out.
-  // LOCAL maps a face's own x / y axes (CSS y points down) to [world axis, sign].
-  const LOCAL = {
-    '+z':[[0, 1],[1,-1]], '-z':[[0,-1],[1,-1]], '+x':[[2,-1],[1,-1]],
-    '-x':[[2, 1],[1,-1]], '+y':[[0, 1],[2, 1]], '-y':[[0, 1],[2,-1]],
-  };
-  function sizeInnerFace(f, p, d){
-    const ext = (axis, sign) => p[axis] === sign ? 'var(--fh)' : `${S/2}px`;
-    const [[ax, sx], [ay, sy]] = LOCAL[d];
-    const right = ext(ax, sx), left = ext(ax, -sx), down = ext(ay, sy), up = ext(ay, -sy);
-    f.style.width  = `calc(${left} + ${right})`;
-    f.style.height = `calc(${up} + ${down})`;
-    f.style.margin = `calc(-1 * ${up}) 0 0 calc(-1 * ${left})`;
-    f.style.background = 'var(--cube-core)';
+  /* ---------- Scene ---------- */
+  const sceneEl = $('scene');
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
+  } catch (e) {
+    sceneEl.textContent = 'The 3D cube needs WebGL, which this browser has turned off.';
+    throw e;
   }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  sceneEl.appendChild(renderer.domElement);
 
-  // Each piece is a full solid block: outer faces carry colour, inner faces are
-  // the dark core. Solid blocks (+ backface-hidden colour tiles) prevent both
-  // the see-through flicker on turns and colour leaking through the gaps.
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+  camera.position.set(0, 0, 9.9);
+  // The camera never moves (the cube rotates), so these lights stay on the
+  // viewer's side and the visible faces keep their true colours.
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa0aa, 2.4));
+  const key = new THREE.DirectionalLight(0xffffff, 1.3);
+  key.position.set(2, 5, 8);
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.6);
+  fill.position.set(6, -1, 3);
+  scene.add(fill);
+
+  const root = new THREE.Group();          // whole cube; rotated by the view
+  scene.add(root);
+
+  const bodyGeo = new RoundedBoxGeometry(PIECE, PIECE, PIECE, 4, BEVEL);
+  const bodyMat = new THREE.MeshStandardMaterial({ roughness:0.55, metalness:0 });
+
+  function roundedSquare(size, r){
+    const h = size / 2, s = new THREE.Shape();
+    s.moveTo(-h + r, -h);
+    s.lineTo(h - r, -h);  s.absarc(h - r, -h + r, r, -Math.PI/2, 0);
+    s.lineTo(h, h - r);   s.absarc(h - r, h - r, r, 0, Math.PI/2);
+    s.lineTo(-h + r, h);  s.absarc(-h + r, h - r, r, Math.PI/2, Math.PI);
+    s.lineTo(-h, -h + r); s.absarc(-h + r, -h + r, r, Math.PI, Math.PI*1.5);
+    return new THREE.ShapeGeometry(s, 8);
+  }
+  const stickerGeo = roundedSquare(STICKER, ST_ROUND);
+  const FACE_OUT = PIECE / 2 + LIFT;
+  // where a sticker sits on its piece, and how it is turned to face outwards
+  const STICKER_POSE = {
+    '+x': [[ FACE_OUT,0,0], [0,  Math.PI/2, 0]], '-x': [[-FACE_OUT,0,0], [0, -Math.PI/2, 0]],
+    '+y': [[0, FACE_OUT,0], [-Math.PI/2, 0, 0]], '-y': [[0,-FACE_OUT,0], [ Math.PI/2, 0, 0]],
+    '+z': [[0,0, FACE_OUT], [0, 0, 0]],          '-z': [[0,0,-FACE_OUT], [0, Math.PI, 0]],
+  };
+
   const cubies = HOMES.map(p => {
-    const el = document.createElement('div');
-    el.className = 'cubie';
-    el.style.transform = baseT(p);
-    const outer = new Set(outerDirs(p));
+    const obj = new THREE.Group();
+    obj.position.set(p[0], p[1], p[2]);
+    obj.add(new THREE.Mesh(bodyGeo, bodyMat));
     const faces = {};
-    ALLDIRS.forEach(d => {
-      const f = document.createElement('div');
-      if (outer.has(d)){ f.className = 'face ' + DIRCLASS[d]; faces[d] = f; }
-      else { f.className = 'face inner ' + DIRCLASS[d]; sizeInnerFace(f, p, d); }
-      el.appendChild(f);
+    outerDirs(p).forEach(d => {
+      const mat = new THREE.MeshStandardMaterial({
+        roughness:0.4, metalness:0, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2,
+      });
+      const m = new THREE.Mesh(stickerGeo, mat);
+      const [pos, rot] = STICKER_POSE[d];
+      m.position.set(...pos); m.rotation.set(...rot);
+      obj.add(m);
+      faces[d] = mat;
     });
-    cubeEl.appendChild(el);
-    return { pos: p, key: vkey(p), el, faces };
+    root.add(obj);
+    return { pos: p, key: vkey(p), obj, faces };
   });
 
+  let frameQueued = false;
+  function draw(){
+    if (frameQueued) return;
+    frameQueued = true;
+    requestAnimationFrame(() => { frameQueued = false; renderer.render(scene, camera); });
+  }
+
+  let lastState = null;
   function render(state){
+    lastState = state;
+    const dim = cssVar('--dim-piece');
     for (const c of cubies){
       const f = state[c.key];
       const shown = isTracked(f);
-      for (const d in c.faces)
-        c.faces[d].style.background = shown ? COLORS[f[d]] : 'var(--dim-piece)';
+      for (const d in c.faces) c.faces[d].color.set(shown ? COLORS[f[d]] : dim);
     }
+    draw();
+  }
+  // called when the theme changes: body and dimmed colours come from CSS
+  function refreshCubeTheme(){
+    bodyMat.color.set(cssVar('--cube-core') || '#0a0c10');
+    if (lastState) render(lastState); else draw();
   }
 
-  /* ---------- View (rotate + responsive scale) ---------- */
-  const scene = $('scene');
-  let viewX = -30, viewY = -38, viewScale = 1, mirror = false;
+  /* ---------- View (rotate + responsive size) ---------- */
+  let viewX = -30, viewY = -38, mirror = false;
   const VIEWS = { topfront:[-30,-38], cross:[34,-38] };
+  const rad = d => d * Math.PI / 180;
   function applyView(){
-    cubeEl.style.transform =
-      `${mirror ? 'scaleX(-1) ' : ''}scale(${viewScale}) rotateX(${viewX}deg) rotateY(${viewY}deg)`;
+    // same angles as the old CSS view: tilt to show the top, turn to show the right
+    root.rotation.set(rad(-viewX), rad(viewY), 0, 'XYZ');
+    root.scale.x = mirror ? -1 : 1;
+    draw();
   }
+  // The canvas overhangs the layout box (see .scene canvas in the CSS) so the
+  // cube can be drawn at the old size and still never clip mid-turn or mid-drag.
+  const OVERHANG = 1.36;
   function fitCube(){
-    // cube footprint ~3*S; leave margin so corners don't clip
-    viewScale = Math.max(0.55, Math.min(2.0, scene.clientWidth / 230));
+    const size = Math.max(1, Math.round(sceneEl.clientWidth * OVERHANG));
+    renderer.setSize(size, size, false);
+    camera.aspect = 1;
+    camera.updateProjectionMatrix();
     applyView();
   }
   window.addEventListener('resize', fitCube);
@@ -78,49 +135,54 @@
     b.onclick = () => { [viewX, viewY] = VIEWS[b.dataset.view]; applyView(); });
 
   let drag = null;
-  scene.addEventListener('pointerdown', e => {
+  sceneEl.addEventListener('pointerdown', e => {
     drag = { x:e.clientX, y:e.clientY, vx:viewX, vy:viewY };
-    scene.setPointerCapture(e.pointerId);
-    cubeEl.style.transition = 'none';
+    sceneEl.setPointerCapture(e.pointerId);
   });
-  scene.addEventListener('pointermove', e => {
+  sceneEl.addEventListener('pointermove', e => {
     if (!drag) return;
     viewY = drag.vy + (e.clientX - drag.x) * 0.5 * (mirror ? -1 : 1);
     viewX = Math.max(-89, Math.min(89, drag.vx - (e.clientY - drag.y) * 0.5));
     applyView();
   });
-  const endDrag = () => { drag = null; cubeEl.style.transition = ''; };
-  scene.addEventListener('pointerup', endDrag);
-  scene.addEventListener('pointercancel', endDrag);
+  const endDrag = () => { drag = null; };
+  sceneEl.addEventListener('pointerup', endDrag);
+  sceneEl.addEventListener('pointercancel', endDrag);
   // Keep touch drags from scrolling the page.
-  scene.addEventListener('touchmove', e => e.preventDefault(), { passive:false });
+  sceneEl.addEventListener('touchmove', e => e.preventDefault(), { passive:false });
 
   /* ---------- Move animation ---------- */
+  // Clockwise face turns, as rotations about the model axes (y up, z to the front).
+  const TURN = { R:['x',-90], L:['x',90], U:['y',-90], D:['y',90], F:['z',-90], B:['z',90] };
   const animSpec = tok => {
-    const base = {R:['X',90],L:['X',-90],U:['Y',-90],D:['Y',90],F:['Z',90],B:['Z',-90]}[tok[0]];
-    let [axis, ang] = base;
+    let [axis, ang] = TURN[tok[0]];
     if (tok.endsWith("'")) ang = -ang;
     else if (tok.endsWith("2")) ang = 180;
-    return { axis, ang, letter: tok[0] };
+    return { axis, ang: rad(ang), letter: tok[0] };
   };
+  const ease = t => t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
   let animDur = 620;
-  // Rotate the 9 turning cubies as one rigid group so they share a single
-  // transform (no per-piece drift / scrunching during the turn).
+  // Turn the 9 pieces of a layer as one rigid group, then put them back at their
+  // home spots; render() then recolours them, so the end of the turn is seamless.
   function animateMove(tok, dur = animDur){
     const { axis, ang, letter } = animSpec(tok);
-    const group = document.createElement('div');
-    group.className = 'turn-group';
-    cubeEl.appendChild(group);
+    const pivot = new THREE.Group();
+    root.add(pivot);
     const moving = cubies.filter(c => LAYER[letter](c.pos));
-    moving.forEach(c => group.appendChild(c.el));   // identity transform: visuals unchanged
-    void group.offsetWidth;                          // flush before transition
-    group.style.transition = `transform ${dur}ms ease-in-out`;
-    group.style.transform = `rotate${axis}(${ang}deg)`;
-    return new Promise(res => setTimeout(() => {
-      moving.forEach(c => cubeEl.appendChild(c.el));  // back to base; render() recolors
-      group.remove();
-      res();
-    }, dur + 10));
+    moving.forEach(c => pivot.add(c.obj));         // pivot has no transform yet
+    return new Promise(res => {
+      const t0 = performance.now();
+      function frame(now){
+        const t = Math.min(1, (now - t0) / dur);
+        pivot.rotation[axis] = ang * ease(t);
+        renderer.render(scene, camera);
+        if (t < 1) { requestAnimationFrame(frame); return; }
+        moving.forEach(c => { root.add(c.obj); c.obj.position.set(...c.pos); c.obj.rotation.set(0,0,0); });
+        root.remove(pivot);
+        res();
+      }
+      requestAnimationFrame(frame);
+    });
   }
 
   /* ---------- Trainer state ---------- */
@@ -292,7 +354,8 @@
     document.querySelectorAll('#themeSeg button').forEach(b =>
       b.classList.toggle('on', b.dataset.themeChoice === pref));
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    if (meta) meta.content = cssVar('--bg');
+    refreshCubeTheme();
   }
   document.querySelectorAll('#themeSeg button').forEach(b =>
     b.onclick = () => { localStorage.setItem(THEME_KEY, b.dataset.themeChoice); applyTheme(); });
