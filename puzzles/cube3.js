@@ -25,10 +25,13 @@
     F: v => [ v[1], -v[0],  v[2] ],
     B: v => [-v[1],  v[0],  v[2] ],
   };
+  // whole-cube rotations: x turns like R, y like U, z like F
+  ROT.x = ROT.R; ROT.y = ROT.U; ROT.z = ROT.F;
   const LAYER = {
     R: p=>p[0]===1, L: p=>p[0]===-1,
     U: p=>p[1]===1, D: p=>p[1]===-1,
     F: p=>p[2]===1, B: p=>p[2]===-1,
+    x: () => true, y: () => true, z: () => true,
   };
 
   const HOMES = [];
