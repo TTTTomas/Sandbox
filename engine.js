@@ -7,7 +7,6 @@
   const COLORS = {
     W:'#f5f5f5', Y:'#ffd500', G:'#00a651', B:'#0051ba',
     R:'#d0021b', O:'#ff6219',
-    X:'#3a4250'                       // dimmed / "off" pieces (kept visible)
   };
 
   /* ---------- Geometry / move engine ----------
@@ -106,10 +105,26 @@
     return !pairSolved;                              // reject the already-solved case
   }
 
-  const faceText = d => ({'+y':'white up','-y':'white down','+z':'white front',
-    '-z':'white back','+x':'white right','-x':'white left'}[d]);
-  const edgeFaceText = d => ({'+y':'top','-y':'bottom','+z':'front',
-    '-z':'back','+x':'right','-x':'left'}[d]);
+  const WHERE = { '1,1,1':'front-right', '-1,1,1':'front-left', '1,1,-1':'back-right',
+                  '-1,1,-1':'back-left', '0,1,1':'front', '1,1,0':'right', '0,1,-1':'back',
+                  '-1,1,0':'left' };
+  const FACING = { '+y':'up', '-y':'down', '+z':'front', '-z':'back', '+x':'right', '-x':'left' };
+
+  // Signature of where the pair is (position + sticker directions).
+  function pairSig(state){
+    let s = '';
+    for (const k in state){
+      const ck = colorKey(state[k]);
+      if (ck==='GRW' || ck==='GR') s += ck + '@' + k + JSON.stringify(state[k]) + ';';
+    }
+    return s;
+  }
+  // Same case up to a U turn (AUF) => same canonical signature.
+  function caseSig(state){
+    let best = null, s = state;
+    for (let i=0;i<4;i++){ const g = pairSig(s); if (best===null || g<best) best = g; s = applyOnce(s,'U'); }
+    return best;
+  }
 
   function describe(state){
     let cK, eK;
@@ -118,51 +133,91 @@
       if (ck==='GRW') cK = k; else if (ck==='GR') eK = k;
     }
     const cf = state[cK], ef = state[eK];
-    let whiteDir; for(const d in cf) if(cf[d]==='W') whiteDir=d;
-    let greenDir; for(const d in ef) if(ef[d]==='G') greenDir=d;
+    let whiteDir; for (const d in cf) if (cf[d]==='W') whiteDir = d;
+    let greenDir; for (const d in ef) if (ef[d]==='G') greenDir = d;
     const cornerInU = cK.split(',')[1]==='1';
     const edgeInU   = eK.split(',')[1]==='1';
 
     let group;
-    if (cornerInU && edgeInU) group = 'Corner & edge in top';
-    else if (cornerInU && !edgeInU) group = 'Edge in slot, corner in top';
-    else if (!cornerInU && edgeInU) group = 'Corner in slot, edge in top';
-    else group = 'Both pieces in slot';
+    if (cornerInU && edgeInU) group = whiteDir==='+y' ? 'Pair in top · white up' : 'Pair in top · white to the side';
+    else if (cornerInU) group = 'Corner in top · edge in slot';
+    else if (edgeInU)   group = 'Corner in slot · edge in top';
+    else                group = 'Both pieces in slot';
 
-    const desc = `Corner ${cornerInU?'in top':'in slot'} (${faceText(whiteDir)}) · `
-               + `Edge ${edgeInU?'in top':'in slot'} (${edgeFaceText(greenDir)})`;
-    return { group, desc, sig: cK+'/'+whiteDir+'|'+eK+'/'+greenDir };
+    const corner = cornerInU
+      ? `Corner top ${WHERE[cK]}, white ${FACING[whiteDir]}`
+      : (whiteDir==='-y' ? 'Corner in slot, oriented' : `Corner in slot, white ${FACING[whiteDir]}`);
+    let edge;
+    if (edgeInU){
+      const upColor = ef['+y']==='G' ? 'green' : 'red';
+      edge = `edge top ${WHERE[eK]}, ${upColor} on top`;
+    } else edge = greenDir==='+z' ? 'edge in slot, oriented' : 'edge in slot, flipped';
+    return { group, desc: `${corner} · ${edge}` };
   }
 
-  // Candidate algorithms (front-right slot). Validation keeps clean, unique ones.
-  const CANDIDATES = [
-    "U R U' R'", "U' R U R'", "R U' R'", "R U R' U' R U R'",
-    "U2 R U R' U R U' R'", "U' R U' R' U R U' R'", "U R U' R' U R U' R'",
-    "R U' R' U R U' R'", "R U2 R' U' R U R'", "R U' R' U2 R U' R'",
-    "U' R U2 R' U R U' R'", "U R U2 R' U R U' R'", "U2 R U2 R' U R U' R'",
-    "U' R U R' U R U' R'", "U R U' R' U' R U R'", "U' R U' R' U' R U R'",
-    "R U' R' U' R U R'", "R U2 R' U R U' R'", "U2 R U' R' U R U' R'",
-    "U2 R U' R' U' R U R'", "R U R' U' R U R' U' R U R'", "R U R' U R U' R'",
-    "R U' R' U R U R'", "U R U2 R' U' R U R'", "U' R U' R' U2 R U' R'",
-    "R U R' U2 R U R' U' R U R'", "U2 R U R' U' R U R'", "R U' R' U' R U' R' U R U' R'",
+  // One algorithm per F2L case (front-right slot), from tools/gen-f2l-cases.js.
+  // Each is verified below: the scramble is the inverse of the algorithm, so the
+  // algorithm always solves the case it is shown with.
+  const CASE_ALGS = [
+    "F' U F",
+    "F' U' F",
+    "R U R'",
+    "R U' R'",
+    "F' U F R U2 R'",
+    "F' U2 F2 R' F' R",
+    "R U R' F' U' F",
+    "R U' R' F' U' F",
+    "R U2 R' F' U2 F",
+    "F' U F U R U R'",
+    "F' U F U R U' R'",
+    "F' U F U' F' U' F",
+    "F' U F U2 R U R'",
+    "F' U' F U F' U2 F",
+    "F' U2 F U F' U' F",
+    "F' U2 F U F' U2 F",
+    "F2 U2 F U F' U F2",
+    "R U R' U F' U' F",
+    "R U R' U R U R'",
+    "R U R' U R U' R'",
+    "R U R' U' F' U' F",
+    "R U R' U' R U R'",
+    "R U R' U' R U2 R'",
+    "R U R' U2 R U R'",
+    "R U' R' U F' U' F",
+    "R U' R' U R U R'",
+    "R U' R' U R U' R'",
+    "R U' R' U' R U2 R'",
+    "R U' R' U2 F' U' F",
+    "R U2 R' U F' U' F",
+    "R U2 R' U R U' R'",
+    "R U2 R' U' R U R'",
+    "R U2 R' U' R U2 R'",
+    "R' U2 R2 U R2 U R",
+    "R2 U R2 U R2 U2 R2",
+    "R2 U2 R' U' R U' R2",
+    "R F U R U' R' F' U' R'",
+    "R U F R U R' U' F' R'",
+    "R U' R U2 F R2 F' U2 R2",
+    "R U2 R U R' U R U2 R2",
+    "R2 U2 R' U' R U' R' U2 R'",
   ];
 
+  const GROUP_ORDER = ['Pair in top · white to the side', 'Pair in top · white up',
+    'Corner in top · edge in slot', 'Corner in slot · edge in top', 'Both pieces in slot'];
   const CASES = [];
   (function build(){
-    const seen = new Set();
-    CANDIDATES.forEach(alg => {
+    const seen = new Map();
+    CASE_ALGS.forEach(alg => {
       const toks = parseAlg(alg);
       let st = solvedState();
       invertAlg(toks).forEach(t => st = applyToken(st, t));   // scramble = inverse(alg)
-      if (!isCleanF2L(st)) return;
-      const info = describe(st);
-      if (seen.has(info.sig)) return;
-      seen.add(info.sig);
-      CASES.push({ alg, toks, ...info });
+      if (!isCleanF2L(st)) { console.error('F2L: not a clean case:', alg); return; }
+      const sig = caseSig(st);
+      if (seen.has(sig)) { console.error('F2L: duplicate case:', alg, '=', seen.get(sig)); return; }
+      seen.set(sig, alg);
+      CASES.push({ alg, toks, sig, ...describe(st) });
     });
-    const order = ['Corner & edge in top','Corner in slot, edge in top',
-                   'Edge in slot, corner in top','Both pieces in slot'];
-    CASES.sort((a,b)=> order.indexOf(a.group)-order.indexOf(b.group)
+    CASES.sort((a,b)=> GROUP_ORDER.indexOf(a.group)-GROUP_ORDER.indexOf(b.group)
                     || a.toks.length-b.toks.length);
     CASES.forEach((c,i)=>c.num=i+1);
   })();
@@ -170,6 +225,6 @@
   window.F2L = {
     COLORS, HOMES, outerDirs, LAYER, vkey,
     solvedState, applyToken, parseAlg, invertTok, invertAlg,
-    isTracked, CASES,
+    isTracked, isCleanF2L, caseSig, CASES,
   };
 })();

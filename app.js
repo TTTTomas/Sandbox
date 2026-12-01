@@ -106,6 +106,16 @@
 
   /* ---------- Trainer state ---------- */
   let current = null, state = null, idx = 0, busy = false, playing = false;
+  let pendingCase = null;   // case picked while a move was animating
+
+  // End of an animated step. If a case was picked mid-move, load it now
+  // (never apply the finished move to the new case). Returns true if it did.
+  function endBusy(){
+    busy = false;
+    if (pendingCase){ const c = pendingCase; pendingCase = null; loadCase(c); return true; }
+    updateProgress();
+    return false;
+  }
 
   // Left-right mirror of a move (for display only; the engine is unchanged —
   // the cube is flipped with scaleX(-1) so an R turn reads as the mirrored move).
@@ -119,6 +129,7 @@
 
   function loadCase(c){
     stopPlay();
+    if (busy){ pendingCase = c; return; }
     current = c;
     state = F.solvedState();
     F.invertAlg(c.toks).forEach(t => state = F.applyToken(state, t));
@@ -156,8 +167,7 @@
     await animateMove(tok);
     state = F.applyToken(state, tok); idx++;
     render(state); renderAlgline();
-    busy = false; updateProgress();
-    return true;
+    return !endBusy();
   }
   async function stepBack(){
     if (busy || idx <= 0) return;
@@ -167,7 +177,7 @@
     await animateMove(inv);
     state = F.applyToken(state, inv); idx--;
     render(state); renderAlgline();
-    busy = false; updateProgress();
+    endBusy();
   }
   // Rewind: run the algorithm backwards quickly to the start position.
   async function reset(){
@@ -180,7 +190,7 @@
       await animateMove(inv, fast);
       state = F.applyToken(state, inv); idx--;
       render(state); renderAlgline();
-      busy = false; updateProgress();
+      if (endBusy()) return;
     }
   }
   async function play(){

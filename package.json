@@ -1,0 +1,9 @@
+{
+  "name": "f2l-trainer",
+  "private": true,
+  "description": "F2L speedcubing trainer (static site; no build step)",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "gen-cases": "node tools/gen-f2l-cases.js"
+  }
+}
