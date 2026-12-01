@@ -243,16 +243,18 @@ import { buildModel, DESIGNS } from './models.js?v=43';   // bump with app.js
     if (current) loadCase(current);
   }
 
-  function loadCase(c){
+  // at: start this many moves into the algorithm (from a link)
+  function loadCase(c, at = 0){
     stopPlay();
-    if (busy){ pending = () => loadCase(c); return; }
+    if (busy){ pending = () => loadCase(c, at); return; }
     current = c;
     if (c.start) state = JSON.parse(JSON.stringify(c.start));   // the puzzle's own start position
     else {                                                       // or: the case is the algorithm undone
       state = P.solvedState();
       P.invertAlg(c.toks).forEach(t => state = P.applyToken(state, t));
     }
-    idx = 0;
+    idx = Math.max(0, Math.min(c.toks.length, at | 0));
+    for (let i = 0; i < idx; i++) state = P.applyToken(state, c.toks[i]);
     shown = 0;
     render(state);
     $('caseTitle').textContent = c.title ? `${c.title}` : `Case ${c.num} · ${c.group}`;
@@ -263,7 +265,46 @@ import { buildModel, DESIGNS } from './models.js?v=43';   // bump with app.js
     updateModeUi();
     document.querySelectorAll('.case').forEach(el =>
       el.classList.toggle('active', +el.dataset.num === c.num));
+    syncUrl(true);
   }
+
+  /* ---------- The address: ?puzzle=…&case=…&move=… ----------
+     Follows what is shown, so a link opens the same puzzle, method, case and
+     move. A new case or puzzle is a history step (back returns to it); moving
+     through the algorithm only updates the current address. */
+  let restoring = false, urlTimer = 0;
+  function urlFor(){
+    const q = new URLSearchParams({ puzzle: P.id, case: current.num });
+    if (idx) q.set('move', idx);
+    return location.pathname + '?' + q;
+  }
+  function syncUrl(newStep = false){
+    if (!current) return;
+    clearTimeout(urlTimer);
+    const write = () => {
+      const url = urlFor();
+      if (url === location.pathname + location.search) return;
+      try {
+        if (newStep && !restoring) history.pushState(null, '', url);
+        else history.replaceState(null, '', url);
+      } catch { /* too many history updates: skip this one */ }
+    };
+    // moves are written a moment later, so playing an algorithm doesn't flood the history API
+    if (newStep) write(); else urlTimer = setTimeout(write, 250);
+  }
+  function readUrl(){
+    const q = new URLSearchParams(location.search), id = q.get('puzzle');
+    if (!id || !window.PUZZLES[id] || !PUZZLE_ORDER.includes(id)) return null;
+    return { id, num: +q.get('case') || null, move: +q.get('move') || 0 };
+  }
+  function openFromUrl(u){
+    restoring = true;
+    if (u.id !== P.id) switchPuzzle(u.id, u.num, u.move);
+    else loadCase(P.CASES.find(c => c.num === u.num) || current || P.CASES[0], u.move);
+    restoring = false;
+    syncUrl();
+  }
+  window.addEventListener('popstate', () => { const u = readUrl(); if (u) openFromUrl(u); });
   function renderAlgline(){
     const line = $('algline'); line.innerHTML = '';
     const open = revealedCount();
@@ -297,7 +338,7 @@ import { buildModel, DESIGNS } from './models.js?v=43';   // bump with app.js
     const tok = current.toks[idx];
     await animateMove(tok);
     state = P.applyToken(state, tok); idx++;
-    render(state); renderAlgline();
+    render(state); renderAlgline(); syncUrl();
     return !endBusy();
   }
   async function stepBackOnce(dur){
@@ -306,7 +347,7 @@ import { buildModel, DESIGNS } from './models.js?v=43';   // bump with app.js
     const inv = P.invertTok(current.toks[idx - 1]);
     await animateMove(inv, dur);
     state = P.applyToken(state, inv); idx--;
-    render(state); renderAlgline();
+    render(state); renderAlgline(); syncUrl();
     return !endBusy();
   }
   async function stepBack(){ stopPlay(); await stepBackOnce(); }
@@ -408,9 +449,9 @@ import { buildModel, DESIGNS } from './models.js?v=43';   // bump with app.js
       mseg.appendChild(b);
     }
   }
-  function switchPuzzle(id){
+  function switchPuzzle(id, caseNum = null, move = 0){
     stopPlay();
-    if (busy){ pending = () => switchPuzzle(id); return; }
+    if (busy){ pending = () => switchPuzzle(id, caseNum, move); return; }
     P = window.PUZZLES[id];
     store.set('trainer-puzzle', id);
     store.set('trainer-method-' + P.name, id);
@@ -426,8 +467,8 @@ import { buildModel, DESIGNS } from './models.js?v=43';   // bump with app.js
     learned = readSet('trainer-learned-' + P.id);
     excluded = readSet('trainer-excluded-' + P.id);
     buildList();
-    const saved = +store.get('trainer-case-' + P.id);
-    loadCase(P.CASES.find(c => c.num === saved) || P.CASES[0]);
+    const saved = caseNum || +store.get('trainer-case-' + P.id);
+    loadCase(P.CASES.find(c => c.num === saved) || P.CASES[0], move);
     applyView();
   }
 
@@ -644,5 +685,13 @@ import { buildModel, DESIGNS } from './models.js?v=43';   // bump with app.js
   });
 
   fitCube();
-  switchPuzzle(P.id);
+  // A link opens its puzzle, case and move, in Practice. A reload of this tab
+  // (the session remembers the visit) keeps the mode you were in.
+  const fromUrl = readUrl();
+  let visited = false;
+  try { visited = !!sessionStorage.getItem('trainer-visited'); sessionStorage.setItem('trainer-visited', '1'); } catch {}
+  if (fromUrl && !visited){ mode = 'practice'; store.set('trainer-mode', mode); }
+  restoring = true;
+  if (fromUrl) switchPuzzle(fromUrl.id, fromUrl.num, fromUrl.move); else switchPuzzle(P.id);
+  restoring = false;
 })();
