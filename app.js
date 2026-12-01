@@ -7,7 +7,7 @@
      CASES: [{ num, group, alg, toks, desc }]
    Its 3D model lives in models.js (buildModel). */
 import * as THREE from 'three';
-import { buildModel, DESIGNS } from './models.js?v=23';   // bump with app.js
+import { buildModel, DESIGNS } from './models.js?v=25';   // bump with app.js
 
 (function () {
   "use strict";
@@ -17,8 +17,8 @@ import { buildModel, DESIGNS } from './models.js?v=23';   // bump with app.js
     get(k){ try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v){ try { localStorage.setItem(k, v); } catch { /* private mode: not saved */ } },
   };
-  const PUZZLE_ORDER = ['cube3', 'skewbBeginner', 'skewb', 'pyraminx'].filter(id => window.PUZZLES && window.PUZZLES[id]);
-  let P = window.PUZZLES[store.get('trainer-puzzle')] || window.PUZZLES[PUZZLE_ORDER[0]];
+  const PUZZLE_ORDER = ['cube2', 'cube3', 'skewbBeginner', 'skewb', 'pyraminx'].filter(id => window.PUZZLES && window.PUZZLES[id]);
+  let P = window.PUZZLES[store.get('trainer-puzzle')] || window.PUZZLES.cube3 || window.PUZZLES[PUZZLE_ORDER[0]];
 
   /* ---------- Scene ---------- */
   const sceneEl = $('scene');

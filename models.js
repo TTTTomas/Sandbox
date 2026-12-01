@@ -73,17 +73,23 @@ export function buildModel(P, cssVar, design = 'stickers'){
   const m = P.model || P.id;
   return m === 'skewb' ? skewbModel(P, cssVar, stickerless)
        : m === 'pyraminx' ? pyraminxModel(P, cssVar, stickerless)
+       // a 2x2 is the corners of a 3x3 pushed together: half the spacing, drawn larger
+       : m === 'cube2' ? cube3Model(P, cssVar, stickerless, { spacing: 0.5, size: 1.45 })
        : cube3Model(P, cssVar, stickerless);
 }
 
 const DIRS = { '+x':[1,0,0], '-x':[-1,0,0], '+y':[0,1,0], '-y':[0,-1,0], '+z':[0,0,1], '-z':[0,0,-1] };
 
 /* ---------------- 3x3: rounded dice pieces ---------------- */
-function cube3Model(P, cssVar, stickerless){
+function cube3Model(P, cssVar, stickerless, { spacing = 1, size = 1 } = {}){
   const { COLORS, HOMES, outerDirs, LAYER, vkey, isTracked } = P;
   const PIECE = 0.97, BEVEL = 0.10, STICKER = 0.84, ST_ROUND = 0.09, LIFT = 0.004;
 
-  const group = new THREE.Group();
+  const root = new THREE.Group();
+  root.scale.setScalar(size);
+  const group = new THREE.Group();        // turns happen in here
+  root.add(group);
+  const home = p => p.map(v => v * spacing);
   const bodyMat = stickerless ? plasticMaterial() : bodyMaterial();
   const sharedBody = stickerless ? null : new RoundedBoxGeometry(PIECE, PIECE, PIECE, 4, BEVEL);
   const h = STICKER/2;
@@ -98,7 +104,7 @@ function cube3Model(P, cssVar, stickerless){
   const DIRVEC = Object.fromEntries(Object.entries(DIRS).map(([d, v]) => [d, new THREE.Vector3(...v)]));
   const pieces = HOMES.map(p => {
     const obj = new THREE.Group();
-    obj.position.set(...p);
+    obj.position.set(...home(p));
     const outer = outerDirs(p), faces = {};
     let paint = null;
     if (stickerless){
@@ -126,7 +132,7 @@ function cube3Model(P, cssVar, stickerless){
   const TURN = { R:['x',-90], L:['x',90], U:['y',-90], D:['y',90], F:['z',-90], B:['z',90] };
   const AXES = { x:new THREE.Vector3(1,0,0), y:new THREE.Vector3(0,1,0), z:new THREE.Vector3(0,0,1) };
   return {
-    group,
+    group, root,
     render(state){
       last = state;
       const dim = stickerless ? SL_DIM : cssVar('--dim-piece');
@@ -147,7 +153,7 @@ function cube3Model(P, cssVar, stickerless){
       return { axis:AXES[axis], angle:rad(ang), pieces: pieces.filter(c => LAYER[tok[0]](c.pos)).map(c => c.obj) };
     },
     settle(objs){
-      for (const c of pieces) if (objs.includes(c.obj)){ c.obj.position.set(...c.pos); c.obj.rotation.set(0,0,0); }
+      for (const c of pieces) if (objs.includes(c.obj)){ c.obj.position.set(...home(c.pos)); c.obj.rotation.set(0,0,0); }
     },
   };
 }

@@ -16,7 +16,8 @@
 - [ ] **Skewb algorithms**: the solver picks optimal ones (fewest B and U turns); swap in favourite algorithms where they differ (`npm test` checks them).
 - [x] **Skewb look**: rounded piece edges and corners like the 3x3.
 - [x] **Pyraminx**: last 3 edges (5 cases), WCA notation, yellow bottom / green front; step 1 intuitive.
-- [ ] **More puzzles**: each is a plug-in (`puzzles/<id>.js` rules + cases, a model in `models.js`, a test file). 2x2 is a natural next one.
+- [x] **2x2**: beginner method (intuitive first layer, 7 OLL + 2 permutation cases), white bottom.
+- [ ] **More puzzles / methods**: each is a plug-in (`puzzles/<id>.js` rules + cases, a model in `models.js`, a test file). E.g. 2x2 Ortega/CLL, 3x3 beginner.
 
 - [x] **Designs**: Stickers (black body, inset stickers) or Stickerless (coloured plastic) in settings; Skewb centre plates with strongly rounded corners.
 - [ ] **More designs**: e.g. white body with stickers, or a custom colour scheme.
