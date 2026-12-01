@@ -170,10 +170,12 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
   let skipLearned = store.get('trainer-skip-learned') !== 'false';
   const inScope = c => !excluded.has(c.group);
   const drillPool = () => P.CASES.filter(c => inScope(c) && !(skipLearned && learned.has(c.sig)));
+  let drillBack = [];                  // drill cases seen, for swiping back
   function nextDrill(){
     const pool = drillPool();
     if (!pool.length){ updateModeUi(); return; }
     const others = pool.length > 1 && current ? pool.filter(c => c !== current) : pool;
+    if (current) drillBack.push(current);
     loadCase(others[Math.floor(Math.random() * others.length)]);
   }
   function rate(knew){
@@ -188,6 +190,7 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
     document.body.classList.toggle('mode-drill', mode === 'drill');
     document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
     if (!current) return;
+    updateCasePos();
     const all = revealedCount() >= current.toks.length;
     $('revealRow').hidden = mode === 'learn' || all;
     $('rateRow').hidden = mode !== 'drill' || !all;
@@ -377,7 +380,7 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
     buildPuzzleSwitch();
     buildViewButtons();
     [viewX, viewY] = [P.views[0].x, P.views[0].y];
-    current = null;
+    current = null; drillBack = [];
     learned = readSet('trainer-learned-' + P.id);
     excluded = readSet('trainer-excluded-' + P.id);
     buildList();
@@ -481,6 +484,77 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
   });
   applyTheme();
 
+  /* ---------- Next / previous case: swipe the case card, or ↑ ↓ ---------- */
+  // Learn: every case in list order; practice: the groups you include; drill:
+  // forward is a new random case, back is the one you had before.
+  function browseList(){
+    const l = mode === 'practice' ? P.CASES.filter(inScope) : P.CASES;
+    return l.length ? l : P.CASES;
+  }
+  function updateCasePos(){
+    const l = browseList(), i = l.indexOf(current);
+    $('casePos').textContent = mode === 'drill' || i < 0 ? '' : `${i + 1} / ${l.length}`;
+  }
+  function stepCase(dir){
+    if (mode === 'drill'){
+      if (dir > 0) nextDrill();
+      else if (drillBack.length) loadCase(drillBack.pop());
+      return;
+    }
+    const l = browseList(), i = l.indexOf(current);
+    loadCase(l[i < 0 ? 0 : (i + dir + l.length) % l.length]);
+  }
+  const card = document.querySelector('.infobar');
+  function slideCase(dir){
+    if (mode === 'drill' && dir < 0 && !drillBack.length){ snapBack(); return; }
+    const w = card.offsetWidth;
+    card.style.transition = 'transform .14s ease-in, opacity .14s ease-in';
+    card.style.transform = `translateX(${-dir * w}px)`; card.style.opacity = '0';
+    setTimeout(() => {
+      stepCase(dir);
+      card.style.transition = 'none';
+      card.style.transform = `translateX(${dir * w * 0.6}px)`;
+      card.offsetWidth;                                   // apply before animating in
+      card.style.transition = 'transform .18s ease-out, opacity .18s ease-out';
+      card.style.transform = ''; card.style.opacity = '';
+    }, 140);
+  }
+  function snapBack(){
+    card.style.transition = 'transform .18s ease-out, opacity .18s ease-out';
+    card.style.transform = ''; card.style.opacity = '';
+  }
+  {
+    let sx = null, sy = 0, dx = 0, axis = null, swallowClick = false;
+    card.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      sx = e.clientX; sy = e.clientY; dx = 0; axis = null;
+    });
+    card.addEventListener('pointermove', e => {
+      if (sx === null) return;
+      dx = e.clientX - sx; const dy = e.clientY - sy;
+      if (!axis && Math.hypot(dx, dy) > 10){
+        axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
+        if (axis === 'x') card.setPointerCapture(e.pointerId);
+      }
+      if (axis === 'x'){
+        card.style.transition = 'none';
+        card.style.transform = `translateX(${dx}px)`;
+        card.style.opacity = String(Math.max(0.35, 1 - Math.abs(dx) / 360));
+      }
+    });
+    const end = () => {
+      if (sx === null) return;
+      if (axis === 'x'){
+        swallowClick = true; setTimeout(() => swallowClick = false, 0);
+        if (Math.abs(dx) > Math.min(70, card.offsetWidth * 0.2)) slideCase(dx < 0 ? 1 : -1); else snapBack();
+      }
+      sx = null; axis = null;
+    };
+    card.addEventListener('pointerup', end);
+    card.addEventListener('pointercancel', () => { if (axis === 'x') snapBack(); sx = null; axis = null; });
+    card.addEventListener('click', e => { if (swallowClick){ e.stopPropagation(); e.preventDefault(); } }, true);
+  }
+
   document.addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') {
       if (e.key === 'Escape'){ closeDrawer(); closeSettings(); }
@@ -488,6 +562,8 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
     }
     if (e.key === 'ArrowRight'){ e.preventDefault(); stopPlay(); stepForward(); }
     else if (e.key === 'ArrowLeft'){ e.preventDefault(); stepBack(); }
+    else if (e.key === 'ArrowDown'){ e.preventDefault(); slideCase(1); }
+    else if (e.key === 'ArrowUp'){ e.preventDefault(); slideCase(-1); }
     else if (e.key === ' '){ e.preventDefault(); play(); }
     else if (e.key === 'h') hint();
     else if (e.key === 'Enter') revealAll();

@@ -94,7 +94,13 @@ main{
   width:100%; background:var(--panel); border:1px solid var(--line);
   border-radius:12px; padding:12px 14px;
 }
-.infobar .title{font-weight:600}
+.infobar{touch-action:pan-y; user-select:none; -webkit-user-select:none; will-change:transform}
+.infobar .titlerow{display:flex; align-items:baseline; gap:10px}
+.infobar .title{font-weight:600; flex:1; min-width:0}
+.infobar .casepos{color:var(--dim); font-size:11px; font-variant-numeric:tabular-nums; white-space:nowrap}
+.infobar .casepos::before{content:'‹ '; opacity:.6}
+.infobar .casepos::after{content:' ›'; opacity:.6}
+.infobar .casepos:empty{display:none}
 .infobar .desc{color:var(--dim); font-size:12px; margin-top:2px}
 .algline{
   font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
