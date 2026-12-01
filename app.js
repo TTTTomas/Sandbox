@@ -79,31 +79,58 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
   }
   window.addEventListener('resize', fitCube);
 
-  function buildViewButtons(){
-    const row = document.querySelector('.viewbtns');
-    row.querySelectorAll('[data-view]').forEach(b => b.remove());
-    P.views.slice().reverse().forEach(v => {
-      const b = document.createElement('button');
-      b.dataset.view = v.id; b.textContent = v.label;
-      b.onclick = () => { viewX = v.x; viewY = v.y; applyView(); };
-      row.prepend(b);
-    });
+  // One view button (top left of the cube): after a drag it returns to the
+  // current view; otherwise it moves on to the puzzle's next view.
+  let viewIdx = 0, viewAnim = 0, nameTimer = 0;
+  const atView = () => { const v = P.views[viewIdx]; return Math.abs(viewX - v.x) < 0.5 && Math.abs(viewY - v.y) < 0.5; };
+  function updateViewBtn(){
+    const back = !atView(), next = P.views[(viewIdx + 1) % P.views.length];
+    const label = back ? `Back to ${P.views[viewIdx].label}` : `View: ${next.label}`;
+    $('viewBtn').innerHTML = `<i class="ph ${back ? 'ph-cube-focus' : 'ph-camera-rotate'}"></i>`;
+    $('viewBtn').title = label; $('viewBtn').setAttribute('aria-label', label);
+    $('viewBtn').hidden = P.views.length < 2 && !back;
   }
+  function showViewName(text){
+    const el = $('viewName'); el.textContent = text; el.classList.add('show');
+    clearTimeout(nameTimer); nameTimer = setTimeout(() => el.classList.remove('show'), 1300);
+  }
+  function setView(i, animate = true){
+    viewIdx = i; const v = P.views[i], from = [viewX, viewY], t0 = performance.now(), id = ++viewAnim;
+    let dy = v.y - from[1]; dy -= 360 * Math.round(dy / 360);          // turn the short way round
+    const to = [v.x, from[1] + dy];
+    const step = now => {
+      if (id !== viewAnim) return;
+      const k = animate ? Math.min(1, (now - t0) / 320) : 1, e = k < .5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2) / 2;
+      viewX = from[0] + (to[0] - from[0]) * e; viewY = from[1] + (to[1] - from[1]) * e;
+      if (k < 1) requestAnimationFrame(step); else { viewX = v.x; viewY = v.y; updateViewBtn(); }
+      applyView();
+    };
+    step(t0);
+  }
+  $('viewBtn').onclick = () => {
+    const i = atView() ? (viewIdx + 1) % P.views.length : viewIdx;
+    setView(i); showViewName(P.views[i].label);
+  };
 
   let drag = null;
   sceneEl.addEventListener('pointerdown', e => {
-    drag = { x:e.clientX, y:e.clientY, vx:viewX, vy:viewY };
+    viewAnim++;                                   // a drag takes over from a view animation
+    drag = { x:e.clientX, y:e.clientY, vx:viewX, vy:viewY, t:performance.now(), moved:false };
     sceneEl.setPointerCapture(e.pointerId);
   });
   sceneEl.addEventListener('pointermove', e => {
     if (!drag) return;
     viewY = drag.vy + (e.clientX - drag.x) * 0.5 * (mirror ? -1 : 1);
     viewX = Math.max(-89, Math.min(89, drag.vx - (e.clientY - drag.y) * 0.5));
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) drag.moved = true;
     applyView();
   });
-  const endDrag = () => { drag = null; };
-  sceneEl.addEventListener('pointerup', endDrag);
-  sceneEl.addEventListener('pointercancel', endDrag);
+  // A tap on the cube (no drag) pauses playback.
+  sceneEl.addEventListener('pointerup', () => {
+    if (drag && !drag.moved && performance.now() - drag.t < 500 && playing) stopPlay();
+    drag = null; updateViewBtn();
+  });
+  sceneEl.addEventListener('pointercancel', () => { drag = null; updateViewBtn(); });
   // Keep touch drags from scrolling the page.
   sceneEl.addEventListener('touchmove', e => e.preventDefault(), { passive:false });
 
@@ -382,8 +409,9 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
     $('puzzleSub').textContent = `${P.name} · ${P.method} · ${P.subtitle}`;
     document.title = `${P.name} ${P.method} · Cube Trainer`;
     buildPuzzleSwitch();
-    buildViewButtons();
+    viewAnim++; viewIdx = 0;
     [viewX, viewY] = [P.views[0].x, P.views[0].y];
+    updateViewBtn();
     current = null; drillBack = [];
     learned = readSet('trainer-learned-' + P.id);
     excluded = readSet('trainer-excluded-' + P.id);
@@ -459,12 +487,6 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
   $('search').oninput     = e => buildList(e.target.value);
   animDur = 1480 - (+$('speed').value);
 
-  $('mirrorBtn').onclick = () => {
-    mirror = !mirror;
-    $('mirrorBtn').classList.toggle('on', mirror);
-    applyView();
-    if (current) refreshCaseText();
-  };
 
   /* ---------- Theme ---------- */
   const THEME_KEY = 'f2l-theme';
