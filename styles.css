@@ -259,7 +259,7 @@ button i{vertical-align:middle; line-height:1}
 /* ---------- Learn / Practice ---------- */
 .moderow{display:flex; align-items:center; gap:10px; width:100%; max-width:360px}
 .modeseg{flex:1 1 auto; min-width:0}
-.mv.hidden{background:transparent; border:1px dashed var(--line); color:var(--dim)}
+.mv.hidden{color:var(--dim)}   /* hidden moves: a normal chip showing '?' */
 .btnrow{display:flex; gap:8px; margin-top:12px}
 .btnrow[hidden]{display:none}
 .btnrow button{
@@ -325,8 +325,12 @@ header{box-shadow:inset 0 -1px 0 var(--glass-line)}
 .stepbtn, .stagebtn{box-shadow:inset 0 1px 0 var(--rim), 0 4px 14px rgba(0,0,0,.18)}
 .dice, #settingsBtn, .segmented, .btnrow button:not(.strong){box-shadow:inset 0 1px 0 var(--rim)}
 .segmented button{background:transparent; border-left-color:var(--glass-line)}
-/* the accent on selected options is a little see-through */
-.segmented button.on, .mv.next{background:color-mix(in srgb, var(--accent) 80%, transparent)}
+/* one accent style everywhere, a little see-through: selected options, the
+   current move and the accent buttons (case menu, Show algorithm, Knew it) */
+.segmented button.on, .mv.next, #casesBtn, .btnrow button.strong, .lightsrow button.on{
+  background:color-mix(in srgb, var(--accent) 80%, transparent); border-color:transparent;
+}
+#casesBtn, .btnrow button.strong{-webkit-backdrop-filter:var(--frost); backdrop-filter:var(--frost)}
 .mv.next{box-shadow:0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent)}
 
 /* ---------- Lights: soft coloured glows behind everything (theme panel) ---------- */
