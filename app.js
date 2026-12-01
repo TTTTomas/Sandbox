@@ -180,7 +180,6 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
   const swapLR = s => s.replace(/\b(right|left)\b/g, m => m === 'right' ? 'left' : 'right');
   function refreshCaseText(){
     $('caseDesc').textContent = mirror ? swapLR(current.desc) : current.desc;
-    $('caseNote').textContent = P.notation || '';
     renderAlgline();
   }
 
@@ -416,6 +415,7 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
     store.set('trainer-method-' + P.name, id);
     rebuildModel();
     $('puzzleSub').textContent = `${P.name} · ${P.method} · ${P.subtitle}`;
+    $('notation').textContent = P.notation || '';         // same for every case of this method
     document.title = `${P.name} ${P.method} · Cube Trainer`;
     buildPuzzleSwitch();
     viewAnim++; viewIdx = 0;
