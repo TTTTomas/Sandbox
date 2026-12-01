@@ -101,11 +101,9 @@ main{
 /* Cube */
 .scene{
   width:min(64vw,260px); aspect-ratio:1/1;
-  touch-action:none; overscroll-behavior:contain;
-  user-select:none; -webkit-user-select:none; cursor:grab;
+  overscroll-behavior:contain;
   position:relative; margin:20px 0; flex:0 0 auto;
 }
-.scene:active{cursor:grabbing}
 /* canvas overhangs the box by 18% per side (OVERHANG in app.js); it's transparent
    and ignores taps, so the controls underneath stay usable */
 .scene canvas{position:absolute; left:-18%; top:-18%; width:136%; height:136%; pointer-events:none}
@@ -165,7 +163,13 @@ button i{vertical-align:middle; line-height:1}
 #drawerClose i{font-size:18px}
 
 /* Previous / next move: round buttons on the cube's bottom corners */
-.stage{position:relative; width:100%; max-width:360px; display:flex; justify-content:center; margin-bottom:24px}
+.stage{position:relative; width:100%; max-width:360px; display:flex; justify-content:center; margin-bottom:24px;
+  touch-action:none; user-select:none; -webkit-user-select:none; cursor:grab}
+.stage:active{cursor:grabbing}
+/* the drag area: the full width, from the header (main's top padding) down to
+   the Learn / Practice row (this margin plus main's gap); pointer events on it
+   go to .stage */
+.stage::before{content:''; position:absolute; top:-14px; bottom:-38px; left:calc(50% - 50vw); width:100vw}
 .stepbtn, .stagebtn{
   position:absolute; bottom:6px; width:46px; height:46px; border-radius:50%;
   background:var(--panel2); color:var(--txt); border:1px solid var(--line);

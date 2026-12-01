@@ -113,27 +113,37 @@ import { buildModel, DESIGNS } from './models.js?v=43';   // bump with app.js
     setView(i); showViewName(P.views[i].label);
   };
 
+  /* ---------- Dragging: the whole cube area, below the header down to the modes ----------
+     The area is .stage, widened by its ::before (CSS). A drag starts here unless
+     it begins on a button. What a drag does is decided when it starts (dragKind):
+     for now always 'view' (rotate the whole puzzle); later a drag that starts on
+     the puzzle itself can turn a side instead. A tap (no drag) pauses playback. */
+  const stageEl = sceneEl.parentElement;
   let drag = null;
-  sceneEl.addEventListener('pointerdown', e => {
+  const dragKind = e => 'view';
+  stageEl.addEventListener('pointerdown', e => {
+    if (e.target.closest('button') || (e.pointerType === 'mouse' && e.button !== 0)) return;
     viewAnim++;                                   // a drag takes over from a view animation
-    drag = { x:e.clientX, y:e.clientY, vx:viewX, vy:viewY, t:performance.now(), moved:false };
-    sceneEl.setPointerCapture(e.pointerId);
+    drag = { kind: dragKind(e), id: e.pointerId, x:e.clientX, y:e.clientY, vx:viewX, vy:viewY, t:performance.now(), moved:false };
+    stageEl.setPointerCapture(e.pointerId);
   });
-  sceneEl.addEventListener('pointermove', e => {
-    if (!drag) return;
-    viewY = drag.vy + (e.clientX - drag.x) * 0.5 * (mirror ? -1 : 1);
-    viewX = Math.max(-89, Math.min(89, drag.vx - (e.clientY - drag.y) * 0.5));
+  stageEl.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
     if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) drag.moved = true;
-    applyView();
+    if (drag.kind === 'view'){
+      viewY = drag.vy + (e.clientX - drag.x) * 0.5 * (mirror ? -1 : 1);
+      viewX = Math.max(-89, Math.min(89, drag.vx - (e.clientY - drag.y) * 0.5));
+      applyView();
+    }
   });
-  // A tap on the cube (no drag) pauses playback.
-  sceneEl.addEventListener('pointerup', () => {
-    if (drag && !drag.moved && performance.now() - drag.t < 500 && playing) stopPlay();
+  stageEl.addEventListener('pointerup', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moved && performance.now() - drag.t < 500 && playing) stopPlay();
     drag = null; updateViewBtn();
   });
-  sceneEl.addEventListener('pointercancel', () => { drag = null; updateViewBtn(); });
-  // Keep touch drags from scrolling the page.
-  sceneEl.addEventListener('touchmove', e => e.preventDefault(), { passive:false });
+  stageEl.addEventListener('pointercancel', () => { drag = null; updateViewBtn(); });
+  // Keep touch drags in the area from scrolling the page.
+  stageEl.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive:false });
 
   /* ---------- Move animation ---------- */
   const ease = t => t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
