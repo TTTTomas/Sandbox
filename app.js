@@ -7,7 +7,7 @@
      CASES: [{ num, group, alg, toks, desc }]
    Its 3D model lives in models.js (buildModel). */
 import * as THREE from 'three';
-import { buildModel } from './models.js?v=19';   // bump with app.js
+import { buildModel, DESIGNS } from './models.js?v=21';   // bump with app.js
 
 (function () {
   "use strict";
@@ -351,10 +351,7 @@ import { buildModel } from './models.js?v=19';   // bump with app.js
     if (busy){ pending = () => switchPuzzle(id); return; }
     P = window.PUZZLES[id];
     store.set('trainer-puzzle', id);
-    if (model){ root.remove(model.group); }
-    model = buildModel(P, cssVar);
-    root.add(model.group);
-    model.setTheme();
+    rebuildModel();
     $('puzzleSub').textContent = `${P.name} · ${P.method} · ${P.subtitle}`;
     document.title = `${P.name} ${P.method} · Cube Trainer`;
     buildPuzzleSwitch();
@@ -369,6 +366,33 @@ import { buildModel } from './models.js?v=19';   // bump with app.js
     if (mode === 'drill') nextDrill();
     applyView();
   }
+
+  /* ---------- Design (stickers / stickerless) ---------- */
+  let design = DESIGNS.some(d => d.id === store.get('trainer-design')) ? store.get('trainer-design') : 'stickers';
+  // redraw: only when the state belongs to this puzzle (design change, not a puzzle switch)
+  function rebuildModel(redraw = false){
+    if (model) root.remove(model.group);
+    model = buildModel(P, cssVar, design);
+    root.add(model.group);
+    model.setTheme();
+    if (redraw && state) render(state);
+  }
+  function setDesign(id){
+    if (busy){ pending = () => setDesign(id); return; }
+    design = id; store.set('trainer-design', id);
+    document.querySelectorAll('#designSeg button').forEach(b => b.classList.toggle('on', b.dataset.design === id));
+    rebuildModel(true);
+  }
+  (function buildDesignSwitch(){
+    const seg = $('designSeg');
+    for (const d of DESIGNS){
+      const b = document.createElement('button');
+      b.dataset.design = d.id; b.textContent = d.label;
+      b.classList.toggle('on', d.id === design);
+      b.onclick = () => setDesign(d.id);
+      seg.appendChild(b);
+    }
+  })();
 
   const drawer = $('drawer'), backdrop = $('backdrop');
   function openDrawer(){ drawer.classList.add('open'); backdrop.classList.add('show'); }

@@ -17,6 +17,9 @@
 - [x] **Skewb look**: rounded piece edges and corners like the 3x3.
 - [ ] **More puzzles**: each is a plug-in (`puzzles/<id>.js` rules + cases, a model in `models.js`, a test file). 2x2 and Pyraminx are natural next ones.
 
+- [x] **Designs**: Stickers (black body, inset stickers) or Stickerless (coloured plastic) in settings; Skewb centre plates with strongly rounded corners.
+- [ ] **More designs**: e.g. white body with stickers, or a custom colour scheme.
+
 ## Technical
 - [ ] Replace the Phosphor icon font (CDN) with inline SVGs for the ~8 icons used.
 - [ ] Decide on three.js: keep the unpkg import map, or vendor a pinned copy into the repo (no CDN dependency).
