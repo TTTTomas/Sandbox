@@ -513,6 +513,31 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
     b.onclick = () => { store.set(ACCENT_KEY, b.dataset.accent); applyAccent(); });
   applyAccent();
 
+  /* ---------- Lights: a random set of soft coloured glows behind the page ---------- */
+  // Each press of the dice: 2-4 lights in cube colours, anywhere on the page,
+  // with a random overall strength. Saved as the CSS background itself.
+  const LIGHTS_KEY = 'trainer-lights';
+  const LIGHT_COLOURS = [[232,32,44], [255,122,26], [255,210,31], [25,179,74], [47,111,232], [255,255,255]];
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  function rollLights(){
+    const n = 2 + Math.floor(Math.random() * 3), strength = rnd(0.22, 0.7);
+    const cols = LIGHT_COLOURS.slice().sort(() => Math.random() - 0.5).slice(0, n);
+    return cols.map(([r, g, b]) => {
+      const size = Math.round(rnd(35, 75)), a = (strength * rnd(0.6, 1)).toFixed(2);
+      return `radial-gradient(${size}vmax ${size}vmax at ${Math.round(rnd(0, 100))}% ${Math.round(rnd(0, 100))}%, `
+           + `rgba(${r},${g},${b},${a}), transparent 65%)`;
+    }).join(', ');
+  }
+  function applyLights(){
+    const l = store.get(LIGHTS_KEY);
+    if (l) document.documentElement.style.setProperty('--lights', l);
+    else document.documentElement.style.removeProperty('--lights');
+    $('lightsOff').classList.toggle('on', !l);
+  }
+  $('lightsRoll').onclick = () => { store.set(LIGHTS_KEY, rollLights()); applyLights(); };
+  $('lightsOff').onclick = () => { store.set(LIGHTS_KEY, ''); applyLights(); };
+  applyLights();
+
   const THEME_KEY = 'f2l-theme';
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
   const resolveTheme = pref => pref === 'system' ? (mq.matches ? 'dark' : 'light') : pref;

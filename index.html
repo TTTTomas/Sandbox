@@ -5,16 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0e1116">
 <script>
-  /* set theme and accent before paint to avoid a flash */
+  /* set theme, accent and lights before paint to avoid a flash */
   (function(){try{var p=localStorage.getItem('f2l-theme')||'system';
     var d=p==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):p;
     document.documentElement.dataset.theme=d;
-    document.documentElement.dataset.accent=localStorage.getItem('trainer-accent')||'green';}catch(e){}})();
+    document.documentElement.dataset.accent=localStorage.getItem('trainer-accent')||'green';
+    var l=localStorage.getItem('trainer-lights'); if(l) document.documentElement.style.setProperty('--lights',l);}catch(e){}})();
 </script>
 <title>Cube Trainer</title>
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
-<link rel="stylesheet" href="styles.css?v=37">
+<link rel="stylesheet" href="styles.css?v=38">
 </head>
 <body>
 
@@ -57,6 +58,11 @@
     <button data-accent="red-soft" style="--sw-d:#c48585; --sw-l:#c48585" title="Red (soft)" aria-label="Red (soft)"></button>
     <button data-accent="orange-soft" style="--sw-d:#c99a78; --sw-l:#c99a78" title="Orange (soft)" aria-label="Orange (soft)"></button>
     <button data-accent="yellow-soft" style="--sw-d:#c4b57a; --sw-l:#c4b57a" title="Yellow (soft)" aria-label="Yellow (soft)"></button>
+  </div>
+  <label class="setlabel" style="margin-top:14px">Lights</label>
+  <div class="lightsrow">
+    <button id="lightsOff">Off</button>
+    <button id="lightsRoll" title="A new random set of lights"><i class="ph ph-dice-five"></i> New lights</button>
   </div>
   <label class="setlabel" style="margin-top:14px">Design</label>
   <div class="segmented" id="designSeg"></div>
@@ -135,6 +141,6 @@
 <script src="puzzles/skewb.js?v=24"></script>
 <script src="puzzles/skewb-beginner.js?v=24"></script>
 <script src="puzzles/pyraminx.js?v=23"></script>
-<script type="module" src="app.js?v=38"></script>
+<script type="module" src="app.js?v=39"></script>
 </body>
 </html>
