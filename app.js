@@ -157,6 +157,53 @@ import { buildModel } from './models.js?v=16';   // bump with app.js
     renderAlgline();
   }
 
+  /* ---------- Modes: learn (algorithm shown), practice and drill (hidden) ---------- */
+  let mode = ['learn','practice','drill'].includes(store.get('trainer-mode')) ? store.get('trainer-mode') : 'learn';
+  let shown = 0;                       // moves of the algorithm revealed so far
+  const revealedCount = () => mode === 'learn' ? current.toks.length : Math.max(shown, idx);
+
+  // Drill: random cases from the groups you include; "Knew it" marks a case learned.
+  // Per puzzle, saved on the device, keyed by the case's stable signature.
+  const readSet = k => { try { return new Set(JSON.parse(store.get(k) || '[]')); } catch { return new Set(); } };
+  const saveSet = (k, set) => store.set(k, JSON.stringify([...set]));
+  let learned = new Set(), excluded = new Set();
+  let skipLearned = store.get('trainer-skip-learned') !== 'false';
+  const inScope = c => !excluded.has(c.group);
+  const drillPool = () => P.CASES.filter(c => inScope(c) && !(skipLearned && learned.has(c.sig)));
+  function nextDrill(){
+    const pool = drillPool();
+    if (!pool.length){ updateModeUi(); return; }
+    const others = pool.length > 1 && current ? pool.filter(c => c !== current) : pool;
+    loadCase(others[Math.floor(Math.random() * others.length)]);
+  }
+  function rate(knew){
+    if (knew) learned.add(current.sig); else learned.delete(current.sig);
+    saveSet('trainer-learned-' + P.id, learned);
+    buildList();
+    nextDrill();
+  }
+  function updateModeUi(){
+    document.body.classList.toggle('mode-learn', mode === 'learn');
+    document.body.classList.toggle('mode-practice', mode === 'practice');
+    document.body.classList.toggle('mode-drill', mode === 'drill');
+    document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+    if (!current) return;
+    const all = revealedCount() >= current.toks.length;
+    $('revealRow').hidden = mode === 'learn' || all;
+    $('rateRow').hidden = mode !== 'drill' || !all;
+    const scope = P.CASES.filter(inScope), done = scope.filter(c => learned.has(c.sig)).length;
+    $('drillStat').hidden = mode !== 'drill';
+    $('drillStat').textContent = !drillPool().length
+      ? (scope.length ? `All ${scope.length} cases in your selection are learned. Reset learned cases or include more groups in the case menu.`
+                      : 'No groups selected. Include some in the case menu.')
+      : `${done} / ${scope.length} learned in your selection`;
+  }
+  function setMode(m){
+    mode = m; store.set('trainer-mode', m);
+    updateModeUi();
+    if (m === 'drill') nextDrill(); else if (current) loadCase(current);
+  }
+
   function loadCase(c){
     stopPlay();
     if (busy){ pending = () => loadCase(c); return; }
@@ -164,24 +211,30 @@ import { buildModel } from './models.js?v=16';   // bump with app.js
     state = P.solvedState();
     P.invertAlg(c.toks).forEach(t => state = P.applyToken(state, t));
     idx = 0;
+    shown = 0;
     render(state);
     $('caseTitle').textContent = `Case ${c.num} · ${c.group}`;
     $('casesLabel').textContent = `${P.name} · ${c.num}`;
     store.set('trainer-case-' + P.id, String(c.num));
     refreshCaseText();
     updateProgress();
+    updateModeUi();
     document.querySelectorAll('.case').forEach(el =>
       el.classList.toggle('active', +el.dataset.num === c.num));
   }
   function renderAlgline(){
     const line = $('algline'); line.innerHTML = '';
+    const open = revealedCount();
     current.toks.forEach((t, i) => {
       const s = document.createElement('span');
-      s.className = 'mv' + (i < idx ? ' done' : '') + (i === idx ? ' next' : '');
-      s.textContent = mirror ? mirrorTok(t) : t;
+      s.className = 'mv' + (i < idx ? ' done' : '') + (i === idx ? ' next' : '') + (i < open ? '' : ' hidden');
+      s.textContent = i < open ? (mirror ? mirrorTok(t) : t) : '?';
       line.appendChild(s);
     });
+    if (mode !== 'learn') updateModeUi();
   }
+  function hint(){ if (mode !== 'learn'){ shown = Math.min(current.toks.length, revealedCount() + 1); renderAlgline(); } }
+  function revealAll(){ if (mode !== 'learn'){ shown = current.toks.length; renderAlgline(); } }
   function updateProgress(){
     $('progress').textContent = `${idx} / ${current.toks.length}`;
     $('back').disabled = busy || idx === 0;
@@ -245,15 +298,25 @@ import { buildModel } from './models.js?v=16';   // bump with app.js
       const hay = (c.alg+' '+c.desc+' '+c.group+' case '+c.num).toLowerCase();
       if (f && !hay.includes(f)) return;
       if (c.group !== lastGroup){
-        const h = document.createElement('div');
-        h.className = 'grouphdr'; h.textContent = c.group;
-        list.appendChild(h); lastGroup = c.group;
+        const h = document.createElement('div'), g = c.group;
+        h.className = 'grouphdr' + (excluded.has(g) ? ' off' : '');
+        // in drill mode, tapping a group header includes/excludes it
+        h.innerHTML = `<span class="incl"><i class="ph ${excluded.has(g) ? 'ph-square' : 'ph-check-square'}"></i></span><span></span>`;
+        h.lastChild.textContent = g;
+        h.onclick = () => {
+          if (mode !== 'drill') return;
+          excluded.has(g) ? excluded.delete(g) : excluded.add(g);
+          saveSet('trainer-excluded-' + P.id, excluded);
+          buildList(); updateModeUi();
+        };
+        list.appendChild(h); lastGroup = g;
       }
       const el = document.createElement('div');
-      el.className = 'case' + (current && current.num === c.num ? ' active' : '');
+      el.className = 'case' + (current && current.num === c.num ? ' active' : '') + (excluded.has(c.group) ? ' off' : '');
       el.dataset.num = c.num;
       el.innerHTML =
-        `<div class="name"><span>Case ${c.num}</span><span>${c.toks.length} moves</span></div>`
+        `<div class="name"><span>Case ${c.num}${learned.has(c.sig) ? ' <span class="lbadge" title="Learned">✓</span>' : ''}</span>`
+        + `<span>${c.toks.length} moves</span></div>`
         + `<div class="alg">${c.alg}</div>`
         + `<div class="cdesc">${c.desc}</div>`;
       el.onclick = () => { loadCase(c); closeDrawer(); };
@@ -286,9 +349,12 @@ import { buildModel } from './models.js?v=16';   // bump with app.js
     buildViewButtons();
     [viewX, viewY] = [P.views[0].x, P.views[0].y];
     current = null;
+    learned = readSet('trainer-learned-' + P.id);
+    excluded = readSet('trainer-excluded-' + P.id);
     buildList();
     const saved = +store.get('trainer-case-' + P.id);
     loadCase(P.CASES.find(c => c.num === saved) || P.CASES[0]);
+    if (mode === 'drill') nextDrill();
     applyView();
   }
 
@@ -308,6 +374,19 @@ import { buildModel } from './models.js?v=16';   // bump with app.js
   });
 
   /* ---------- Wire up ---------- */
+  document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+  $('hintBtn').onclick   = hint;
+  $('revealBtn').onclick = revealAll;
+  $('knewBtn').onclick   = () => rate(true);
+  $('againBtn').onclick  = () => rate(false);
+  $('skipLearned').checked = skipLearned;
+  $('skipLearned').onchange = e => {
+    skipLearned = e.target.checked; store.set('trainer-skip-learned', String(skipLearned)); updateModeUi();
+  };
+  $('resetLearned').onclick = () => {
+    if (!learned.size || !confirm(`Forget the ${learned.size} learned ${P.name} case${learned.size > 1 ? 's' : ''}?`)) return;
+    learned.clear(); saveSet('trainer-learned-' + P.id, learned); buildList(); updateModeUi();
+  };
   $('casesBtn').onclick   = toggleDrawer;
   $('drawerClose').onclick = closeDrawer;
   backdrop.onclick        = closeDrawer;
@@ -354,6 +433,8 @@ import { buildModel } from './models.js?v=16';   // bump with app.js
     if (e.key === 'ArrowRight'){ e.preventDefault(); stopPlay(); stepForward(); }
     else if (e.key === 'ArrowLeft'){ e.preventDefault(); stepBack(); }
     else if (e.key === ' '){ e.preventDefault(); play(); }
+    else if (e.key === 'h') hint();
+    else if (e.key === 'Enter') revealAll();
     else if (e.key === 'Escape'){ closeDrawer(); closeSettings(); }
   });
 

@@ -1,8 +1,8 @@
 # Cube Trainer — todo
 
 ## Training features
-- [ ] **Practice mode**: show the case, hide the algorithm; tap to reveal (optionally the first move only, as a hint).
-- [ ] **Random drill**: random case from the groups you pick; mark cases as learned; progress saved on the device.
+- [x] **Practice mode**: show the case, hide the algorithm; Hint reveals one move, Show algorithm the rest.
+- [x] **Random drill**: random case from the groups you pick; Knew it / Again marks cases learned; progress saved on the device, per puzzle.
 - [ ] **Case pictures**: small top-down diagram per case in the case list (recognition is visual, not text).
 - [ ] **Recognition view**: the default angle hides back/left stickers (e.g. case 1: the white sticker faces the back). Consider a second view or the diagrams above.
 - [ ] **Algorithm phases**: show where the pair is built and where it is inserted.

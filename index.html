@@ -13,7 +13,7 @@
 <title>Cube Trainer</title>
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
-<link rel="stylesheet" href="styles.css?v=16">
+<link rel="stylesheet" href="styles.css?v=17">
 </head>
 <body>
 
@@ -33,7 +33,7 @@
   </div>
   <label class="setlabel" style="margin-top:14px">Animation speed</label>
   <div class="speed">Slow <input type="range" id="speed" min="180" max="1300" value="620" step="20"> Fast</div>
-  <div class="sethint">Drag the puzzle to rotate · ← / → step · Space play/pause</div>
+  <div class="sethint">Drag the puzzle to rotate · ← / → step · Space play/pause · H hint · Enter show algorithm</div>
 </div>
 
 <!-- Collapsible case selector -->
@@ -45,6 +45,11 @@
     <button id="drawerClose"><i class="ph ph-x"></i></button>
   </div>
   <div class="puzzlepick"><div class="segmented" id="puzzleSeg"></div></div>
+  <div class="drillopts">
+    <span class="drillhint">Tap a group to include or exclude it from the drill.</span>
+    <label><input type="checkbox" id="skipLearned"> Skip learned cases</label>
+    <button id="resetLearned">Reset learned</button>
+  </div>
   <div class="search" hidden><input id="search" placeholder="Filter (alg or description)…" autocomplete="off"></div>
   <div class="caselist" id="caselist"></div>
 </div>
@@ -58,10 +63,25 @@
     <button id="settingsBtn" title="Settings"><i class="ph ph-gear"></i></button>
   </div>
 
+  <div class="segmented modeseg" id="modeSeg">
+    <button data-mode="learn">Learn</button>
+    <button data-mode="practice">Practice</button>
+    <button data-mode="drill">Drill</button>
+  </div>
+
   <div class="infobar">
     <div class="title" id="caseTitle">—</div>
     <div class="desc" id="caseDesc"></div>
     <div class="algline" id="algline"></div>
+    <div class="btnrow" id="revealRow" hidden>
+      <button id="hintBtn"><i class="ph ph-lightbulb"></i> Hint</button>
+      <button id="revealBtn" class="strong"><i class="ph ph-eye"></i> Show algorithm</button>
+    </div>
+    <div class="btnrow" id="rateRow" hidden>
+      <button id="againBtn"><i class="ph ph-arrow-u-up-left"></i> Again</button>
+      <button id="knewBtn" class="strong"><i class="ph ph-check"></i> Knew it</button>
+    </div>
+    <div class="drillstat" id="drillStat" hidden></div>
     <div class="note" id="caseNote"></div>
   </div>
 
@@ -82,6 +102,6 @@
 </script>
 <script src="puzzles/cube3.js?v=16"></script>
 <script src="puzzles/skewb.js?v=16"></script>
-<script type="module" src="app.js?v=16"></script>
+<script type="module" src="app.js?v=17"></script>
 </body>
 </html>
