@@ -233,5 +233,7 @@
     COLORS, HOMES, outerDirs, LAYER, vkey,
     solvedState, applyToken, parseAlg, invertTok, invertAlg,
     isTracked, isCleanF2L, caseSig, CASES,
+    // the logo: on the white centre (a piece is named by its colours)
+    LOGO: { colours:'W', face:'W' },
   };
 })();

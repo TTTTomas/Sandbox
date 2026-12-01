@@ -7,7 +7,7 @@
      CASES: [{ num, group, alg, toks, desc }]
    Its 3D model lives in models.js (buildModel). */
 import * as THREE from 'three';
-import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
+import { buildModel, DESIGNS } from './models.js?v=40';   // bump with app.js
 
 (function () {
   "use strict";
@@ -57,6 +57,7 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
     requestAnimationFrame(() => { frameQueued = false; renderer.render(scene, camera); });
   }
   function render(st){ model.render(st, current); draw(); }
+  window.addEventListener('puzzle-texture', draw);     // the logo texture has loaded
   function refreshCubeTheme(){ if (model){ model.setTheme(); draw(); } }
 
   /* ---------- View (rotate + responsive size) ---------- */

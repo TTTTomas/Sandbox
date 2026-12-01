@@ -180,5 +180,7 @@
     COLORS, VERT, FACE, HOMES, outerDirs, kind, vkey, BASIS, sameFaces,
     turnSpec, turns, solvedState, applyToken, parseAlg, invertTok, invertAlg,
     isSolved, isFirstLayerSolved, caseSig, turnWholeU, describe, TOP_EDGES, CASES,
+    // the logo: on the yellow sticker of the centre below the R (front-right) tip;
+    LOGO: { at: vkey(CENTRES[2]), face:'Y' },   // centres stay in place (they only twist)
   };
 })();

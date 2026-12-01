@@ -65,6 +65,64 @@ function paintable(geo, ownerOf){
     geo.attributes.color.needsUpdate = true;
   };
 }
+/* ---------------- The logo, printed on one piece ----------------
+   P.LOGO names the piece: { colours } (its sticker colours, any order) or { at }
+   (a fixed position, for pieces that never move), the colour of the face to print
+   on (face), and optionally the colour of a neighbouring face the logo's top
+   points toward (up). Without that, a top face's logo faces the back edge, a
+   bottom face's the front edge and a side face's the top, so it reads upright
+   in the usual views. The texture is drawn once from assets/logo.svg; a
+   'puzzle-texture' event asks the app to redraw when it has loaded. */
+let logoTexture = null;
+function logoMap(){
+  if (logoTexture) return logoTexture;
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
+  logoTexture = new THREE.CanvasTexture(canvas);
+  logoTexture.colorSpace = THREE.SRGBColorSpace;
+  logoTexture.anisotropy = 4;
+  const img = new Image();
+  img.onload = () => {
+    canvas.getContext('2d').drawImage(img, 0, 0, 512, 512);
+    logoTexture.needsUpdate = true;
+    window.dispatchEvent(new Event('puzzle-texture'));
+  };
+  img.src = new URL('./assets/logo.svg', import.meta.url).href;
+  return logoTexture;
+}
+const logoGeo = new THREE.PlaneGeometry(1, 1);
+const colourKey = f => Object.values(f).sort().join('');
+const DEFAULT_UP = { '+y':[0,0,-1], '-y':[0,0,1], '+x':[0,1,0], '-x':[0,1,0], '+z':[0,1,0], '-z':[0,1,0] };
+function makeLogo(P){
+  if (!P.LOGO) return null;
+  const mesh = new THREE.Mesh(logoGeo, new THREE.MeshStandardMaterial({
+    map: logoMap(), transparent:true, depthWrite:false, roughness:0.4, metalness:0,
+    polygonOffset:true, polygonOffsetFactor:-4, polygonOffsetUnits:-4,
+  }));
+  mesh.matrixAutoUpdate = false;
+  return {
+    // which piece (state key) carries it now, and on which face
+    find(state){
+      const L = P.LOGO;
+      const key = L.at || Object.keys(state).find(k => colourKey(state[k]) === L.colours);
+      if (!key) return null;
+      const f = state[key], face = Object.keys(f).find(d => f[d] === L.face);
+      if (!face) return null;
+      const upFace = L.up && Object.keys(f).find(d => f[d] === L.up);
+      return { key, face, upFace };
+    },
+    // print it on obj: centred at c (local), facing n, top toward up, this wide
+    place(obj, c, n, up, size, visible){
+      if (mesh.parent !== obj) obj.add(mesh);
+      const u = up.clone().addScaledVector(n, -up.dot(n)).normalize();
+      const r = new THREE.Vector3().crossVectors(u, n);
+      mesh.matrix.makeBasis(r.multiplyScalar(size), u.multiplyScalar(size), n.clone())
+        .setPosition(c.clone().addScaledVector(n, 0.006));
+      mesh.visible = visible;
+    },
+    hide(){ mesh.visible = false; },
+  };
+}
+
 const colourCache = new Map();
 const col = hex => { if (!colourCache.has(hex)) colourCache.set(hex, new THREE.Color(hex)); return colourCache.get(hex); };
 
@@ -129,6 +187,16 @@ function cube3Model(P, cssVar, stickerless, { spacing = 1, size = 1 } = {}){
     return { pos:p, key:vkey(p), obj, faces, paint };
   });
 
+  // the logo: about three quarters of a sticker
+  const logo = makeLogo(P), LOGO_SIZE = STICKER * 0.76;
+  function placeLogo(state){
+    const at = logo.find(state);
+    if (!at){ logo.hide(); return; }
+    const c = pieces.find(q => q.key === at.key), n = DIRVEC[at.face];
+    const up = at.upFace ? DIRVEC[at.upFace] : new THREE.Vector3(...DEFAULT_UP[at.face]);
+    logo.place(c.obj, n.clone().multiplyScalar(OUT), n, up, LOGO_SIZE, isTracked(state[at.key]));
+  }
+
   let last = null;
   const TURN = { R:['x',-90], L:['x',90], U:['y',-90], D:['y',90], F:['z',-90], B:['z',90],
                  x:['x',-90], y:['y',-90], z:['z',-90] };
@@ -144,6 +212,7 @@ function cube3Model(P, cssVar, stickerless, { spacing = 1, size = 1 } = {}){
         if (c.paint) c.paint(owner => col(owner ? colourOf(owner) : SL_CORE));
         else for (const d in c.faces) c.faces[d].color.set(colourOf(d));
       }
+      if (logo) placeLogo(state);
     },
     setTheme(){
       if (!stickerless) bodyMat.color.set(cssVar('--cube-core') || '#0a0c10');
@@ -291,8 +360,24 @@ function polytopeModel(P, cssVar, stickerless, spec){
     for (const v of core) for (const o of offsets) for (const u of SPHERE) pts.push(v.clone().add(o).addScaledVector(u, ROUND));
     const body = toCreasedNormals(new ConvexGeometry(pts), Math.PI / 5);   // smooth round edges, flat faces
 
-    const faces = {};
+    const faces = {}, logoAt = {};
     let paint = null;
+    // where a logo would go on each outer face: the middle of the piece's share of
+    // the face (the incentre, for a triangle), on the flat surface
+    for (const pl of planes.filter(q => q.outer)){
+      const n = pl.n, rq = raw[planes.indexOf(pl)];
+      const flat = core.filter(v => Math.abs(n.dot(v) - pl.d) < 1e-6).map(v => v.clone().addScaledVector(n, ROUND));
+      let c = flat.reduce((acc, v) => acc.add(v), new THREE.Vector3()).divideScalar(flat.length);
+      let size = spec.logoSize || 0.5;
+      const tri = planeVertices(raw).filter(v => Math.abs(n.dot(v) - rq.d) < 1e-6)
+        .filter((v, i, a) => a.findIndex(w => w.distanceTo(v) < 1e-6) === i);
+      if (!diskN && tri.length === 3){
+        const [A, B, C] = tri, a = B.distanceTo(C), b = A.distanceTo(C), cc = A.distanceTo(B);
+        const inc = A.clone().multiplyScalar(a).add(B.clone().multiplyScalar(b)).add(C.clone().multiplyScalar(cc)).divideScalar(a + b + cc);
+        c = inc.addScaledVector(n, c.dot(n) - inc.dot(n));
+      }
+      logoAt[pl.outer] = { c, n, size };
+    }
     if (stickerless){
       // each point belongs to the bounding plane it faces most; outer planes carry colour
       paint = paintable(body, n => {
@@ -342,13 +427,25 @@ function polytopeModel(P, cssVar, stickerless, spec){
     }
     obj.add(new THREE.Mesh(body, bodyMat));
     inner.add(obj);
-    return { pos:p, key:vkey(p), obj, faces, paint };
+    return { pos:p, key:vkey(p), obj, faces, paint, logoAt };
   });
   // All plain stickers get the same border, as on a real puzzle: wide enough that
   // every sticker stays on the flat part of its piece (a sharp edge rounds off more
   // of the face than an open one).
   const border = Math.max(0, ...stickerJobs.map(j => edgeGap(j.R, j.F))) + ST_INSET;
   for (const j of stickerJobs) j.mesh.geometry = new THREE.ShapeGeometry(roundedPolygonShape(insetPolygon(j.R, border), ST_ROUND), 8);
+
+  const logo = makeLogo(P);
+  function placeLogo(state, cs){
+    const at = logo.find(state);
+    if (!at){ logo.hide(); return; }
+    const piece = pieces.find(q => q.key === at.key), spot = piece && piece.logoAt[at.face];
+    if (!spot){ logo.hide(); return; }
+    const up = at.upFace ? piece.logoAt[at.upFace].n
+             : spec.logoUp ? spec.logoUp(piece.pos, spot)
+             : new THREE.Vector3(...(DEFAULT_UP[at.face] || [0,1,0]));
+    logo.place(piece.obj, spot.c, spot.n, up, spot.size, !(spec.dimmable && spec.dimmable(piece.pos, cs)));
+  }
 
   let last = null, lastCase = null;
   return {
@@ -362,6 +459,7 @@ function polytopeModel(P, cssVar, stickerless, spec){
         if (c.paint) c.paint(owner => col(owner ? colourOf(owner) : SL_CORE));
         else for (const d in c.faces) c.faces[d].color.set(colourOf(d));
       }
+      if (logo) placeLogo(state, cs);
     },
     setTheme(){
       if (!stickerless) bodyMat.color.set(cssVar('--cube-core') || '#0a0c10');
@@ -394,6 +492,7 @@ function skewbModel(P, cssVar, stickerless){
       return planes;
     },
     diskNormal: p => isCentre(p) ? V3(p) : null,
+    logoSize: 0.78,
     // a case can grey out what its step doesn't use (like the beginner guide's pictures)
     dimmable: (p, cs) => !!(cs && cs.dim === 'centres' && isCentre(p)),
   });
@@ -413,6 +512,9 @@ function pyraminxModel(P, cssVar, stickerless){
   const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, ey, ez).transpose());
   return polytopeModel(P, cssVar, stickerless, {
     size: 1.22,
+    logoSize: 0.31,
+    // the logo on a centre points toward that centre's own tip
+    logoUp: (p, spot) => V3(p).multiplyScalar(2).sub(spot.c),
     // Tight rounding: the Pyraminx's sharp (70.5°) edges round off far more of a
     // tip or edge than of a centre, whose sides meet at open angles. A large
     // radius would let the centres look much bigger, which a real one doesn't.

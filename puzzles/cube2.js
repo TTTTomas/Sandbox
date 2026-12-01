@@ -67,5 +67,7 @@
     isTracked: () => true,
     solvedState, applyToken: C3.applyToken, parseAlg: C3.parseAlg, invertTok: C3.invertTok, invertAlg: C3.invertAlg,
     isSolved, firstLayerSolved, yellowUp, CASES,
+    // the logo: on the white of the white-green-red corner, upright toward its green side
+    LOGO: { colours:'GRW', face:'W', up:'G' },
   };
 })();

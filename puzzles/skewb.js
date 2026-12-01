@@ -312,5 +312,6 @@
     COLORS, HOMES, outerDirs, isCorner, AXIS, moves, turns, turnSpec, vkey, sameFaces,
     solvedState, applyToken, parseAlg, invertTok, invertAlg,
     isSolved, isSolvedAnyHold, isFirstLayerSolved, caseSig, turnWholeY, CASES,
+    LOGO: { colours:'W', face:'W' },   // the logo: on the white centre
   };
 })();
