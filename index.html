@@ -13,7 +13,7 @@
 <title>Cube Trainer</title>
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
-<link rel="stylesheet" href="styles.css?v=25">
+<link rel="stylesheet" href="styles.css?v=26">
 </head>
 <body>
 
@@ -60,7 +60,11 @@
 </div>
 
 <main>
-  <div class="scene" id="scene"></div>
+  <div class="stage">
+    <div class="scene" id="scene"></div>
+    <button class="stepbtn" id="back" title="Previous move (←)" aria-label="Previous move"><i class="ph ph-caret-left"></i></button>
+    <button class="stepbtn" id="fwd" title="Next move (→)" aria-label="Next move"><i class="ph ph-caret-right"></i></button>
+  </div>
 
   <div class="viewbtns">
     <!-- view buttons are added per puzzle by app.js -->
@@ -90,13 +94,6 @@
     <div class="note" id="caseNote"></div>
   </div>
 
-  <div class="controls">
-    <button class="ctrl" id="reset" title="Rewind to start"><i class="ph ph-arrow-counter-clockwise"></i></button>
-    <button class="ctrl" id="back" title="Step back"><i class="ph ph-caret-left"></i></button>
-    <button class="ctrl primary" id="play" title="Play / pause"><i class="ph-fill ph-play"></i></button>
-    <button class="ctrl" id="fwd" title="Step forward"><i class="ph ph-caret-right"></i></button>
-    <span class="progress" id="progress">0 / 0</span>
-  </div>
 </main>
 
 <script type="importmap">
@@ -112,6 +109,6 @@
 <script src="puzzles/skewb.js?v=24"></script>
 <script src="puzzles/skewb-beginner.js?v=24"></script>
 <script src="puzzles/pyraminx.js?v=23"></script>
-<script type="module" src="app.js?v=33"></script>
+<script type="module" src="app.js?v=34"></script>
 </body>
 </html>

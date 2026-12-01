@@ -231,10 +231,19 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
   function renderAlgline(){
     const line = $('algline'); line.innerHTML = '';
     const open = revealedCount();
+    const rw = document.createElement('button');
+    rw.className = 'mv rewind' + (idx === 0 ? ' at' : '');
+    rw.title = 'Back to the start'; rw.setAttribute('aria-label', 'Back to the start');
+    rw.innerHTML = '<i class="ph ph-arrow-counter-clockwise"></i>';
+    rw.onclick = reset;
+    line.appendChild(rw);
     current.toks.forEach((t, i) => {
-      const s = document.createElement('span');
-      s.className = 'mv' + (i < idx ? ' done' : '') + (i === idx ? ' next' : '') + (i < open ? '' : ' hidden');
-      s.textContent = i < open ? (mirror ? mirrorTok(t) : t) : '?';
+      const s = document.createElement('button');
+      const hidden = i >= open;
+      s.className = 'mv' + (i < idx ? ' done' : '') + (i === idx ? ' next' : '') + (hidden ? ' hidden' : '');
+      s.textContent = hidden ? '?' : (mirror ? mirrorTok(t) : t);
+      if (hidden) s.disabled = true;
+      else { s.title = 'Play to here'; s.onclick = () => goTo(i + 1); }
       line.appendChild(s);
     });
     if (mode !== 'learn') updateModeUi();
@@ -242,12 +251,8 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
   function hint(){ if (mode !== 'learn'){ shown = Math.min(current.toks.length, revealedCount() + 1); renderAlgline(); } }
   function revealAll(){ if (mode !== 'learn'){ shown = current.toks.length; renderAlgline(); } }
   function updateProgress(){
-    $('progress').textContent = `${idx} / ${current.toks.length}`;
-    $('back').disabled = busy || idx === 0;
-    $('fwd').disabled  = busy || idx === current.toks.length;
-    $('play').innerHTML = playing
-      ? '<i class="ph-fill ph-pause"></i>'
-      : '<i class="ph-fill ph-play"></i>';
+    $('back').disabled = idx === 0 && !playing;
+    $('fwd').disabled  = idx === current.toks.length && !playing;
   }
 
   async function stepForward(){
@@ -259,39 +264,38 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
     render(state); renderAlgline();
     return !endBusy();
   }
-  async function stepBack(){
-    if (busy || idx <= 0) return;
-    stopPlay();
+  async function stepBackOnce(dur){
+    if (busy || idx <= 0) return false;
     busy = true; updateProgress();
     const inv = P.invertTok(current.toks[idx - 1]);
-    await animateMove(inv);
+    await animateMove(inv, dur);
     state = P.applyToken(state, inv); idx--;
     render(state); renderAlgline();
-    endBusy();
+    return !endBusy();
   }
-  // Rewind: run the algorithm backwards quickly to the start position.
-  async function reset(){
-    if (busy) return;
-    stopPlay();
-    const fast = 150;
-    while (idx > 0){
-      busy = true; updateProgress();
-      const inv = P.invertTok(current.toks[idx - 1]);
-      await animateMove(inv, fast);
-      state = P.applyToken(state, inv); idx--;
-      render(state); renderAlgline();
-      if (endBusy()) return;
+  async function stepBack(){ stopPlay(); await stepBackOnce(); }
+
+  // Play to a position in the algorithm (0 = start), forwards or backwards.
+  // Called again while it runs, it just changes where to stop.
+  let target = 0, fastRun = false;
+  async function goTo(t, fast = false){
+    target = t; fastRun = fast;
+    if (playing) return;
+    if (busy) await new Promise(r => { const w = () => busy ? setTimeout(w, 20) : r(); w(); });
+    playing = true; updateProgress();
+    const c = current;
+    while (playing && current === c && idx !== target){
+      const ok = idx < target ? await stepForward() : await stepBackOnce(fastRun ? 150 : undefined);
+      if (!ok) break;
+      if (idx !== target && !fastRun) await new Promise(r => setTimeout(r, Math.max(80, animDur * 0.35)));
     }
+    playing = false; if (current) updateProgress();
   }
-  async function play(){
+  const reset = () => goTo(0, true);           // rewind quickly to the start position
+  function play(){                             // space: play to the end (again from the start if there)
     if (playing){ stopPlay(); return; }
     if (idx >= current.toks.length) loadCase(current);
-    playing = true; updateProgress();
-    while (playing && idx < current.toks.length){
-      if (!await stepForward()) break;
-      await new Promise(r => setTimeout(r, Math.max(80, animDur * 0.35)));
-    }
-    playing = false; updateProgress();
+    goTo(current.toks.length);
   }
   function stopPlay(){ playing = false; if (current) updateProgress(); }
 
@@ -451,8 +455,6 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
   backdrop.onclick        = closeDrawer;
   $('fwd').onclick        = () => { stopPlay(); stepForward(); };
   $('back').onclick       = stepBack;
-  $('reset').onclick      = reset;
-  $('play').onclick       = play;
   $('speed').oninput      = e => { animDur = 1480 - (+e.target.value); };
   $('search').oninput     = e => buildList(e.target.value);
   animDur = 1480 - (+$('speed').value);
