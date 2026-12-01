@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0e1116">
+<script>
+  /* set theme before paint to avoid a flash */
+  (function(){try{var p=localStorage.getItem('f2l-theme')||'system';
+    var d=p==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):p;
+    document.documentElement.dataset.theme=d;}catch(e){}})();
+</script>
+<title>F2L Trainer · Speedcubing</title>
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
+<link rel="stylesheet" href="styles.css?v=12">
+</head>
+<body>
+
+<header>
+  <h1>F2L Trainer</h1>
+  <span class="sub">front-right slot · white cross</span>
+  <button id="casesBtn"><i class="ph ph-list"></i> <span id="casesLabel">Cases</span></button>
+</header>
+
+<!-- Settings popover -->
+<div id="settings" class="popover">
+  <label class="setlabel">Theme</label>
+  <div class="segmented" id="themeSeg">
+    <button data-theme-choice="system">System</button>
+    <button data-theme-choice="light">Light</button>
+    <button data-theme-choice="dark">Dark</button>
+  </div>
+  <label class="setlabel" style="margin-top:14px">Animation speed</label>
+  <div class="speed">Slow <input type="range" id="speed" min="180" max="1300" value="620" step="20"> Fast</div>
+  <div class="sethint">Drag the cube to rotate · ← / → step · Space play/pause</div>
+</div>
+
+<!-- Collapsible case selector -->
+<div id="backdrop"></div>
+<div id="drawer">
+  <div class="drawerhead">
+    <strong>Choose a case</strong>
+    <span class="spacer"></span>
+    <button id="drawerClose"><i class="ph ph-x"></i></button>
+  </div>
+  <div class="search" hidden><input id="search" placeholder="Filter (alg or description)…" autocomplete="off"></div>
+  <div class="caselist" id="caselist"></div>
+</div>
+
+<main>
+  <div class="scene" id="scene"><div class="cube" id="cube"></div></div>
+
+  <div class="viewbtns">
+    <button data-view="topfront">Top / F-R</button>
+    <button data-view="cross">Cross</button>
+    <button id="mirrorBtn" hidden><i class="ph ph-flip-horizontal"></i> Mirror</button>
+    <button id="settingsBtn" title="Settings"><i class="ph ph-gear"></i></button>
+  </div>
+
+  <div class="infobar">
+    <div class="title" id="caseTitle">—</div>
+    <div class="desc" id="caseDesc"></div>
+    <div class="algline" id="algline"></div>
+  </div>
+
+  <div class="controls">
+    <button class="ctrl" id="reset" title="Rewind to start"><i class="ph ph-arrow-counter-clockwise"></i></button>
+    <button class="ctrl" id="back" title="Step back"><i class="ph ph-caret-left"></i></button>
+    <button class="ctrl primary" id="play" title="Play / pause"><i class="ph-fill ph-play"></i></button>
+    <button class="ctrl" id="fwd" title="Step forward"><i class="ph ph-caret-right"></i></button>
+    <span class="progress" id="progress">0 / 0</span>
+  </div>
+</main>
+
+<script src="engine.js?v=9"></script>
+<script src="app.js?v=11"></script>
+</body>
+</html>
