@@ -13,13 +13,14 @@
 <title>Cube Trainer</title>
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
-<link rel="stylesheet" href="styles.css?v=32">
+<link rel="stylesheet" href="styles.css?v=34">
 </head>
 <body>
 
 <header>
   <h1>Cube Trainer</h1>
   <span class="sub" id="puzzleSub"></span>
+  <button id="settingsBtn" title="Look: theme, design, speed" aria-label="Look: theme, design, speed"><i class="ph ph-palette"></i></button>
   <button id="casesBtn"><i class="ph ph-list"></i> <span id="casesLabel">Cases</span></button>
 </header>
 
@@ -35,7 +36,7 @@
   <div class="segmented" id="designSeg"></div>
   <label class="setlabel" style="margin-top:14px">Animation speed</label>
   <div class="speed">Slow <input type="range" id="speed" min="180" max="1300" value="620" step="20"> Fast</div>
-  <div class="sethint">Drag the puzzle to rotate · ← / → step · Space play/pause · H hint · Enter show algorithm</div>
+  <div class="sethint">Drag the puzzle to rotate, tap it to pause · ← / → step · ↑ / ↓ case · Space play/pause · H hint · Enter show algorithm</div>
 </div>
 
 <!-- Collapsible case selector -->
@@ -64,7 +65,6 @@
     <div class="scene" id="scene"></div>
     <button class="stagebtn" id="viewBtn" title="Change view" aria-label="Change view"><i class="ph ph-camera-rotate"></i></button>
     <span class="viewname" id="viewName"></span>
-    <button class="stagebtn" id="settingsBtn" title="Settings" aria-label="Settings"><i class="ph ph-gear"></i></button>
     <button class="stepbtn" id="back" title="Previous move (←)" aria-label="Previous move"><i class="ph ph-caret-left"></i></button>
     <button class="stepbtn" id="fwd" title="Next move (→)" aria-label="Next move"><i class="ph ph-caret-right"></i></button>
   </div>

@@ -25,13 +25,23 @@ header{
   display:flex; align-items:center; gap:10px; padding:10px 14px;
 }
 header h1{font-size:16px; margin:0; letter-spacing:.3px; white-space:nowrap}
-header .sub{color:var(--dim); font-size:12px; flex:1 1 auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+header .sub{color:var(--dim); font-size:12px; flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 @media (max-width:480px){ header .sub{visibility:hidden} }   /* keeps the button pushed right */
 #casesBtn{
   background:var(--accent); color:#04140a; border:none; font-weight:700;
   border-radius:9px; padding:9px 14px; font-size:14px; cursor:pointer; white-space:nowrap;
 }
 #casesBtn:active{transform:translateY(1px)}
+#casesBtn{flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis}
+#settingsBtn{
+  flex:0 0 auto; width:36px; height:36px; border-radius:50%; padding:0;
+  background:var(--panel2); color:var(--txt); border:1px solid var(--line); cursor:pointer;
+  display:grid; place-items:center; -webkit-tap-highlight-color:transparent;
+}
+#settingsBtn i{font-size:19px}
+#settingsBtn:active{transform:scale(.94)}
+#settingsBtn:focus:not(:focus-visible){outline:none}
+@media (hover:hover){ #settingsBtn:hover{border-color:var(--accent2)} }
 
 /* Settings popover (centered) */
 .popover{
@@ -133,7 +143,7 @@ button i{vertical-align:middle; line-height:1}
 .stagebtn i{font-size:19px}
 .stagebtn[hidden]{display:none}
 .stagebtn:focus:not(:focus-visible), .stepbtn:focus:not(:focus-visible), .mv:focus:not(:focus-visible){outline:none}
-#viewBtn{left:4px} #settingsBtn{right:4px}
+#viewBtn{left:4px}
 .viewname{
   position:absolute; top:14px; left:52px; font-size:12px; color:var(--dim);
   background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:3px 9px;
