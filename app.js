@@ -7,7 +7,7 @@
      CASES: [{ num, group, alg, toks, desc }]
    Its 3D model lives in models.js (buildModel). */
 import * as THREE from 'three';
-import { buildModel, DESIGNS } from './models.js?v=21';   // bump with app.js
+import { buildModel, DESIGNS } from './models.js?v=23';   // bump with app.js
 
 (function () {
   "use strict";
@@ -17,7 +17,7 @@ import { buildModel, DESIGNS } from './models.js?v=21';   // bump with app.js
     get(k){ try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v){ try { localStorage.setItem(k, v); } catch { /* private mode: not saved */ } },
   };
-  const PUZZLE_ORDER = ['cube3', 'skewbBeginner', 'skewb'].filter(id => window.PUZZLES && window.PUZZLES[id]);
+  const PUZZLE_ORDER = ['cube3', 'skewbBeginner', 'skewb', 'pyraminx'].filter(id => window.PUZZLES && window.PUZZLES[id]);
   let P = window.PUZZLES[store.get('trainer-puzzle')] || window.PUZZLES[PUZZLE_ORDER[0]];
 
   /* ---------- Scene ---------- */
@@ -371,9 +371,9 @@ import { buildModel, DESIGNS } from './models.js?v=21';   // bump with app.js
   let design = DESIGNS.some(d => d.id === store.get('trainer-design')) ? store.get('trainer-design') : 'stickers';
   // redraw: only when the state belongs to this puzzle (design change, not a puzzle switch)
   function rebuildModel(redraw = false){
-    if (model) root.remove(model.group);
+    if (model) root.remove(model.root || model.group);
     model = buildModel(P, cssVar, design);
-    root.add(model.group);
+    root.add(model.root || model.group);
     model.setTheme();
     if (redraw && state) render(state);
   }

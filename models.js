@@ -1,7 +1,8 @@
 /* 3D models for each puzzle plug-in (three.js).
 
    buildModel(P, cssVar, design) returns:
-     group            THREE.Group holding every piece (the app rotates its parent for the view)
+     group            THREE.Group holding every piece; turns happen in its frame
+     root             (optional) the object to add to the scene, if not group itself
      render(state, c) recolour the pieces from an engine state (c: current case, optional)
      setTheme()       re-read theme colours (piece body, dimmed faces)
      turn(tok)        { axis: unit THREE.Vector3, angle: radians, pieces: Object3D[] }
@@ -69,7 +70,10 @@ const col = hex => { if (!colourCache.has(hex)) colourCache.set(hex, new THREE.C
 
 export function buildModel(P, cssVar, design = 'stickers'){
   const stickerless = design === 'stickerless';
-  return (P.model || P.id) === 'skewb' ? skewbModel(P, cssVar, stickerless) : cube3Model(P, cssVar, stickerless);
+  const m = P.model || P.id;
+  return m === 'skewb' ? skewbModel(P, cssVar, stickerless)
+       : m === 'pyraminx' ? pyraminxModel(P, cssVar, stickerless)
+       : cube3Model(P, cssVar, stickerless);
 }
 
 const DIRS = { '+x':[1,0,0], '-x':[-1,0,0], '+y':[0,1,0], '-y':[0,-1,0], '+z':[0,0,1], '-z':[0,0,-1] };
@@ -148,96 +152,92 @@ function cube3Model(P, cssVar, stickerless){
   };
 }
 
-/* ---------------- Skewb: corner pieces and pyramid centres ----------------
-   The four cuts through the centre (perpendicular to the body diagonals) split
-   the cube into 8 corners and 6 centres: a corner is bounded by its 3 cube faces
-   and 3 cuts, a centre (a square pyramid) by its cube face and 4 cuts.
-   Rounded pieces: each piece's bounding planes are pushed in, then the shape is
-   inflated again (a Minkowski sum) with a small sphere, which rounds every edge
-   and corner. Centres are also inflated with a flat disk in their face's plane,
-   which gives the centre plate its strongly rounded corners (like a real Skewb). */
-function skewbModel(P, cssVar, stickerless){
-  const { COLORS, HOMES, outerDirs, turnSpec, turns, vkey } = P;
-  const SIZE = 1.30;          // half the puzzle's width (corner-on it stands taller than the 3x3)
+/* ---------------- Rounded polytope pieces (Skewb, Pyraminx) ----------------
+   Each piece is the set of points inside its bounding planes { n·x <= d }: the
+   puzzle's outer faces it touches ("outer", carrying a sticker) and the cuts
+   that separate it from its neighbours. To round it, the planes are pushed in
+   and the shape is inflated again (a Minkowski sum) with a small sphere, which
+   rounds every edge and corner while flat faces land where they belong. A piece
+   can also be inflated with a flat disk in its face's plane (Skewb centres),
+   which gives that face strongly rounded corners. */
+const V3 = a => new THREE.Vector3(...a);
+const SPHERE = (() => {          // points on a unit sphere (icosphere vertices)
+  const g = new THREE.IcosahedronGeometry(1, 2), a = g.attributes.position, seen = new Map();
+  for (let i = 0; i < a.count; i++){
+    const v = new THREE.Vector3().fromBufferAttribute(a, i);
+    seen.set(v.toArray().map(x => x.toFixed(4)).join(), v);
+  }
+  return [...seen.values()];
+})();
+const faceFrame = n => {         // 2D frame on a face: U x W = n
+  const U = (Math.abs(n.x) < 0.9 ? new THREE.Vector3(1,0,0) : new THREE.Vector3(0,1,0)).cross(n).normalize();
+  return [U, n.clone().cross(U)];
+};
+function planeVertices(planes){
+  const out = [], M = new THREE.Matrix3();
+  for (let i = 0; i < planes.length; i++) for (let j = i+1; j < planes.length; j++) for (let k = j+1; k < planes.length; k++){
+    const [a, b, c] = [planes[i], planes[j], planes[k]];
+    M.set(a.n.x, a.n.y, a.n.z, b.n.x, b.n.y, b.n.z, c.n.x, c.n.y, c.n.z);
+    if (Math.abs(M.determinant()) < 1e-9) continue;
+    const x = new THREE.Vector3(a.d, b.d, c.d).applyMatrix3(M.clone().invert());
+    if (planes.every(q => q.n.dot(x) <= q.d + 1e-7) && !out.some(v => v.distanceTo(x) < 1e-6)) out.push(x);
+  }
+  return out;
+}
+const sortCCW = pts2 => {
+  const c = pts2.reduce((a, b) => a.add(b), new THREE.Vector2()).divideScalar(pts2.length);
+  return pts2.sort((a, b) => Math.atan2(a.y - c.y, a.x - c.x) - Math.atan2(b.y - c.y, b.x - c.x));
+};
+
+/* spec: {
+     size, position (Vector3, optional), quaternion (optional): placement of the puzzle
+     planes(p) -> [{ n: unit Vector3, d, outer?: faceKey }]   raw bounding planes of the piece at p
+     diskNormal(p) -> unit Vector3 | null                       in-plane rounding (Skewb centres)
+     dimmable(p, case) -> bool                                  grey this piece for this case
+   } */
+function polytopeModel(P, cssVar, stickerless, spec){
+  const { COLORS, HOMES, turnSpec, turns, vkey } = P;
   const GAP = 0.032;          // gap between neighbouring pieces
   const EDGE_INSET = 0.012;   // pull the outer faces in a touch (like the 3x3's 0.97 pieces)
   const ROUND = 0.06;         // radius of the rounded edges and corners
-  const CENTRE_ROUND = 0.24;  // in-plane corner radius of the centre plates
+  const DISK_ROUND = 0.24;    // in-plane corner radius where a piece uses a disk (Skewb centre plates)
   const ST_INSET = 0.012;     // sticker inset from the flat part of the face
-  const ST_ROUND = 0.06;      // sticker corner radius (corner pieces)
+  const ST_ROUND = 0.06;      // sticker corner radius (triangles)
   const LIFT = 0.004;
 
   const group = new THREE.Group();
-  group.scale.setScalar(SIZE);
+  group.scale.setScalar(spec.size);
+  if (spec.position) group.position.copy(spec.position);
+  const inner = new THREE.Group();          // puzzle's own frame; turns happen in here
+  if (spec.quaternion) inner.quaternion.copy(spec.quaternion);
+  group.add(inner);
   const bodyMat = stickerless ? plasticMaterial() : bodyMaterial();
-  const V = a => new THREE.Vector3(...a);
-  const CUTS = [[1,1,1],[-1,1,1],[1,-1,1],[1,1,-1]].map(n => V(n).normalize());
-  // points on a small sphere, for rounding (icosphere vertices)
-  const SPHERE = (() => {
-    const g = new THREE.IcosahedronGeometry(1, 2), a = g.attributes.position, seen = new Map();
-    for (let i = 0; i < a.count; i++){
-      const v = new THREE.Vector3().fromBufferAttribute(a, i);
-      seen.set(v.toArray().map(x => x.toFixed(4)).join(), v);
-    }
-    return [...seen.values()];
-  })();
-  const frame = n => {   // 2D frame on a face: U x W = n
-    const U = (Math.abs(n.x) < 0.9 ? new THREE.Vector3(1,0,0) : new THREE.Vector3(0,1,0)).cross(n).normalize();
-    return [U, n.clone().cross(U)];
-  };
   const DISK_N = 36;
-  const disk = n => {    // circle of radius CENTRE_ROUND in the plane of a face
-    const [U, W] = frame(n), out = [];
+  const disk = n => {
+    const [U, W] = faceFrame(n), out = [];
     for (let i = 0; i < DISK_N; i++){
       const t = i * 2 * Math.PI / DISK_N;
-      out.push(U.clone().multiplyScalar(CENTRE_ROUND * Math.cos(t)).addScaledVector(W, CENTRE_ROUND * Math.sin(t)));
+      out.push(U.clone().multiplyScalar(DISK_ROUND * Math.cos(t)).addScaledVector(W, DISK_ROUND * Math.sin(t)));
     }
     return out;
-  };
-
-  /* Bounding planes { n·x <= d }, pushed in by everything the inflation adds back:
-     ROUND (sphere) and, for centres, the disk's reach in that plane's direction. */
-  function piecePlanes(p, faceN){
-    const Pv = V(p), planes = [];
-    const diskReach = m => faceN ? CENTRE_ROUND * Math.sqrt(Math.max(0, 1 - Math.pow(m.dot(faceN), 2))) : 0;
-    for (const d of outerDirs(p)){ const n = V(DIRS[d]); planes.push({ n, d: 1 - EDGE_INSET - ROUND - diskReach(n), outer: d }); }
-    for (const c of CUTS){
-      const n = c.clone().multiplyScalar(-Math.sign(c.dot(Pv)));   // pointing away from the piece
-      planes.push({ n, d: -(GAP/2 + ROUND + diskReach(n)) });
-    }
-    return planes;
-  }
-  function planeVertices(planes){
-    const out = [], M = new THREE.Matrix3();
-    for (let i = 0; i < planes.length; i++) for (let j = i+1; j < planes.length; j++) for (let k = j+1; k < planes.length; k++){
-      const [a, b, c] = [planes[i], planes[j], planes[k]];
-      M.set(a.n.x, a.n.y, a.n.z, b.n.x, b.n.y, b.n.z, c.n.x, c.n.y, c.n.z);
-      if (Math.abs(M.determinant()) < 1e-9) continue;
-      const x = new THREE.Vector3(a.d, b.d, c.d).applyMatrix3(M.clone().invert());
-      if (planes.every(q => q.n.dot(x) <= q.d + 1e-7) && !out.some(v => v.distanceTo(x) < 1e-6)) out.push(x);
-    }
-    return out;
-  }
-  const sortCCW = (pts2) => {
-    const c = pts2.reduce((a, b) => a.add(b), new THREE.Vector2()).divideScalar(pts2.length);
-    return pts2.sort((a, b) => Math.atan2(a.y - c.y, a.x - c.x) - Math.atan2(b.y - c.y, b.x - c.x));
   };
 
   const pieces = HOMES.map(p => {
     const obj = new THREE.Group();
-    const isCentre = p.filter(v => v !== 0).length === 1;
-    const faceN = isCentre ? V(p) : null;
-    const planes = piecePlanes(p, faceN), core = planeVertices(planes);
-    const offsets = isCentre ? disk(faceN) : [new THREE.Vector3()];
+    const diskN = spec.diskNormal ? spec.diskNormal(p) : null;
+    const reach = m => diskN ? DISK_ROUND * Math.sqrt(Math.max(0, 1 - Math.pow(m.dot(diskN), 2))) : 0;
+    // push every plane in by what the inflation adds back (sphere, disk) and the gap/inset
+    const planes = spec.planes(p).map(q => ({ ...q, d: q.d - ROUND - reach(q.n) - (q.outer ? EDGE_INSET : GAP/2) }));
+    const core = planeVertices(planes);
+    const offsets = diskN ? disk(diskN) : [new THREE.Vector3()];
     const pts = [];
-    for (const v of core) for (const o of offsets) for (const u of SPHERE)
-      pts.push(v.clone().add(o).addScaledVector(u, ROUND));
+    for (const v of core) for (const o of offsets) for (const u of SPHERE) pts.push(v.clone().add(o).addScaledVector(u, ROUND));
     const body = toCreasedNormals(new ConvexGeometry(pts), Math.PI / 5);   // smooth round edges, flat faces
 
     const faces = {};
     let paint = null;
     if (stickerless){
-      // each triangle belongs to the bounding plane it faces most; outer planes carry colour
+      // each point belongs to the bounding plane it faces most; outer planes carry colour
       paint = paintable(body, n => {
         let best = null, bd = -2;
         for (const pl of planes){ const x = n.dot(pl.n); if (x > bd){ bd = x; best = pl; } }
@@ -245,14 +245,14 @@ function skewbModel(P, cssVar, stickerless){
       });
     } else {
       for (const pl of planes.filter(q => q.outer)){
-        const n = pl.n, d = pl.outer, [U, W] = frame(n);
+        const n = pl.n, [U, W] = faceFrame(n);
         // the flat part of this face: the core's face on this plane, moved out by ROUND
         const poly = core.filter(v => Math.abs(n.dot(v) - pl.d) < 1e-6).map(v => v.clone().addScaledVector(n, ROUND));
         const I = poly.reduce((acc, v) => acc.add(v), new THREE.Vector3()).divideScalar(poly.length);
         let shape;
-        if (isCentre){
-          // rounded square: the core square grown by (CENTRE_ROUND - inset), corners of that radius
-          const o = CENTRE_ROUND - ST_INSET;
+        if (diskN){
+          // grown by the disk (minus the inset), with corners of that radius
+          const o = DISK_ROUND - ST_INSET;
           const pts2 = sortCCW(poly.map(v => {
             const q = v.clone().sub(I), len = q.length();
             q.multiplyScalar((len + o * Math.SQRT2) / len);
@@ -274,24 +274,23 @@ function skewbModel(P, cssVar, stickerless){
         mesh.matrixAutoUpdate = false;
         mesh.matrix.makeBasis(U, W, n).setPosition(I.clone().add(n.clone().multiplyScalar(LIFT)));
         obj.add(mesh);
-        faces[d] = mat;
+        faces[pl.outer] = mat;
       }
     }
     obj.add(new THREE.Mesh(body, bodyMat));
-    group.add(obj);
-    return { pos:p, key:vkey(p), obj, faces, paint, isCentre };
+    inner.add(obj);
+    return { pos:p, key:vkey(p), obj, faces, paint };
   });
 
   let last = null, lastCase = null;
   return {
-    group,
+    group: inner, root: group,
     render(state, cs){
       last = state; lastCase = cs;
-      // a case can grey out what its step doesn't use (like the guide's pictures)
-      const dimCentres = cs && cs.dim === 'centres';
       const dim = stickerless ? SL_DIM : cssVar('--dim-piece');
       for (const c of pieces){
-        const colourOf = d => dimCentres && c.isCentre ? dim : COLORS[state[c.key][d]];
+        const grey = spec.dimmable && spec.dimmable(c.pos, cs);
+        const colourOf = d => grey ? dim : COLORS[state[c.key][d]];
         if (c.paint) c.paint(owner => col(owner ? colourOf(owner) : SL_CORE));
         else for (const d in c.faces) c.faces[d].color.set(colourOf(d));
       }
@@ -300,15 +299,72 @@ function skewbModel(P, cssVar, stickerless){
       if (!stickerless) bodyMat.color.set(cssVar('--cube-core') || '#0a0c10');
       if (last) this.render(last, lastCase);
     },
-    // the engine's turn definition drives the animation too: WCA moves, the
-    // beginner guide's corner turns, and whole-puzzle turns
+    // the engine's turn definitions drive the animation
     turn(tok){
       const t = turnSpec(tok);
-      return { axis: V(t.axis).normalize(), angle: rad(t.deg),
+      return { axis: V3(t.axis).normalize(), angle: rad(t.deg),
                pieces: pieces.filter(c => turns(tok, c.pos)).map(c => c.obj) };
     },
     settle(objs){
       for (const c of pieces) if (objs.includes(c.obj)){ c.obj.position.set(0,0,0); c.obj.quaternion.identity(); }
     },
   };
+}
+
+/* Skewb: the four cuts through the centre (perpendicular to the body diagonals)
+   split the cube into 8 corners (3 faces + 3 cuts) and 6 centres (a square
+   pyramid: 1 face + 4 cuts). Centre plates get strongly rounded corners. */
+function skewbModel(P, cssVar, stickerless){
+  const CUTS = [[1,1,1],[-1,1,1],[1,-1,1],[1,1,-1]].map(n => V3(n).normalize());
+  const isCentre = p => p.filter(v => v !== 0).length === 1;
+  return polytopeModel(P, cssVar, stickerless, {
+    size: 1.30,
+    planes: p => {
+      const Pv = V3(p), planes = [];
+      for (const d of P.outerDirs(p)) planes.push({ n: V3(DIRS[d]), d: 1, outer: d });
+      for (const c of CUTS) planes.push({ n: c.clone().multiplyScalar(-Math.sign(c.dot(Pv))), d: 0 });
+      return planes;
+    },
+    diskNormal: p => isCentre(p) ? V3(p) : null,
+    // a case can grey out what its step doesn't use (like the beginner guide's pictures)
+    dimmable: (p, cs) => !!(cs && cs.dim === 'centres' && isCentre(p)),
+  });
+}
+
+/* Pyraminx: a regular tetrahedron on alternate cube corners. For each vertex v,
+   t_v = v·x runs from -1 (the opposite face) to 3 (the vertex); two cuts at
+   t_v = 1/3 and 5/3 split it into three layers. A tip is t_v >= 5/3; a centre
+   is 1/3 <= t_v <= 5/3 with every other t <= 1/3; an edge has two vertices in
+   their middle band and the other two below 1/3. */
+function pyraminxModel(P, cssVar, stickerless){
+  const VERTS = Object.values(P.VERT).map(V3), s3 = Math.sqrt(3);
+  const faceOpposite = v => Object.keys(P.FACE).find(f => V3(P.FACE[f]).add(v).lengthSq() < 1e-9);
+  const atLeast = (v, t) => ({ n: v.clone().negate().divideScalar(s3), d: -t / s3 });   // t_v >= t
+  const atMost  = (v, t) => ({ n: v.clone().divideScalar(s3), d: t / s3 });            // t_v <= t
+  const [ex, ey, ez] = P.BASIS.map(V3);
+  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, ey, ez).transpose());
+  return polytopeModel(P, cssVar, stickerless, {
+    size: 1.22,
+    position: new THREE.Vector3(0, -1.22 * (s3 - 1/s3) / 2, 0),   // centre the tetrahedron's height in view
+    quaternion: q,
+    planes: p => {
+      const Pv = V3(p), planes = [];
+      for (const v of VERTS){
+        const t = v.dot(Pv);
+        if (t < 0) planes.push({ ...atLeast(v, -1), outer: faceOpposite(v) });    // a face this piece shows on
+      }
+      const kind = P.kind(p);
+      if (kind === 'tip'){
+        planes.push(atLeast(VERTS.find(v => v.dot(Pv) > 2), 5/3));
+      } else {
+        // centres: 1 vertex in its middle band; edges: 2. All others below the lower cut.
+        for (const v of VERTS){
+          const t = v.dot(Pv);
+          if (t > 0){ planes.push(atLeast(v, 1/3), atMost(v, 5/3)); }
+          else planes.push(atMost(v, 1/3));
+        }
+      }
+      return planes;
+    },
+  });
 }

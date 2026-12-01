@@ -15,7 +15,8 @@
 - [ ] **Skewb case names**: the 136 last-layer cases are grouped by corner orientation and bottom centre; add the names/numbering used by Sarah's Intermediate resources so they match outside material.
 - [ ] **Skewb algorithms**: the solver picks optimal ones (fewest B and U turns); swap in favourite algorithms where they differ (`npm test` checks them).
 - [x] **Skewb look**: rounded piece edges and corners like the 3x3.
-- [ ] **More puzzles**: each is a plug-in (`puzzles/<id>.js` rules + cases, a model in `models.js`, a test file). 2x2 and Pyraminx are natural next ones.
+- [x] **Pyraminx**: last 3 edges (5 cases), WCA notation, yellow bottom / green front; step 1 intuitive.
+- [ ] **More puzzles**: each is a plug-in (`puzzles/<id>.js` rules + cases, a model in `models.js`, a test file). 2x2 is a natural next one.
 
 - [x] **Designs**: Stickers (black body, inset stickers) or Stickerless (coloured plastic) in settings; Skewb centre plates with strongly rounded corners.
 - [ ] **More designs**: e.g. white body with stickers, or a custom colour scheme.
