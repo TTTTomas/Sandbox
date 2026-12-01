@@ -221,3 +221,8 @@ details.intuitive .tag{text-transform:none; letter-spacing:0; font-size:11px; co
   border:1px solid var(--accent); border-radius:999px; padding:1px 7px; margin-left:4px}
 details.intuitive p{margin:0; padding:0 12px 12px; font-size:13px; line-height:1.5; color:var(--txt)}
 .segmented button{white-space:nowrap}
+
+/* method row under the puzzle row in the case menu */
+.methodseg{margin-top:8px}
+.methodseg[hidden]{display:none}
+.methodseg button{padding:7px 0; font-size:12px}

@@ -336,14 +336,33 @@ import { buildModel, DESIGNS } from './models.js?v=23';   // bump with app.js
     });
   }
   // puzzle switch at the top of the case drawer
+  // Two rows: the puzzle (3x3, Skewb, Pyraminx), then its method (Beginner,
+  // Advanced) when it has more than one. Each puzzle remembers its last method.
+  const PUZZLE_NAMES = [...new Set(PUZZLE_ORDER.map(id => window.PUZZLES[id].name))];
+  const methodsOf = name => PUZZLE_ORDER.filter(id => window.PUZZLES[id].name === name);
+  const methodLabel = q => !q.level ? q.method : q.level === q.method ? q.level : `${q.level} · ${q.method}`;
   function buildPuzzleSwitch(){
     const seg = $('puzzleSeg'); seg.innerHTML = '';
-    for (const id of PUZZLE_ORDER){
-      const q = window.PUZZLES[id], b = document.createElement('button');
-      b.textContent = `${q.name} · ${q.method}`;
-      b.classList.toggle('on', q === P);
-      b.onclick = () => switchPuzzle(id);
+    for (const name of PUZZLE_NAMES){
+      const b = document.createElement('button');
+      b.textContent = name;
+      b.classList.toggle('on', P.name === name);
+      b.onclick = () => {
+        if (P.name === name) return;
+        const ids = methodsOf(name), saved = store.get('trainer-method-' + name);
+        switchPuzzle(ids.includes(saved) ? saved : ids[0]);
+      };
       seg.appendChild(b);
+    }
+    const mseg = $('methodSeg'), ids = methodsOf(P.name);
+    mseg.innerHTML = '';
+    mseg.hidden = ids.length < 2;
+    for (const id of ids){
+      const b = document.createElement('button');
+      b.textContent = methodLabel(window.PUZZLES[id]);
+      b.classList.toggle('on', P.id === id);
+      b.onclick = () => switchPuzzle(id);
+      mseg.appendChild(b);
     }
   }
   function switchPuzzle(id){
@@ -351,6 +370,7 @@ import { buildModel, DESIGNS } from './models.js?v=23';   // bump with app.js
     if (busy){ pending = () => switchPuzzle(id); return; }
     P = window.PUZZLES[id];
     store.set('trainer-puzzle', id);
+    store.set('trainer-method-' + P.name, id);
     rebuildModel();
     $('puzzleSub').textContent = `${P.name} · ${P.method} · ${P.subtitle}`;
     document.title = `${P.name} ${P.method} · Cube Trainer`;

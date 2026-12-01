@@ -303,7 +303,7 @@
 
   window.PUZZLES = window.PUZZLES || {};
   window.PUZZLES.skewb = {
-    id: 'skewb', name: 'Skewb', method: 'L2L', subtitle: 'last two layers · white first layer on top',
+    id: 'skewb', name: 'Skewb', level: 'Advanced', method: 'L2L', subtitle: 'last two layers · white first layer on top',
     notation: 'WCA notation, held white top, green front. Each turn is 120° clockwise looking at its corner: '
             + 'R bottom-right-back, L bottom-front-left, U top-back-left, B bottom-back-left.',
     views: [ { id:'last',  label:'Last layer',  x: 30, y:-45 },

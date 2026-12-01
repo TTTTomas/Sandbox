@@ -94,7 +94,7 @@
 
   window.PUZZLES.skewbBeginner = {
     ...S,
-    id: 'skewbBeginner', model: 'skewb', name: 'Skewb', method: 'Beginner',
+    id: 'skewbBeginner', model: 'skewb', name: 'Skewb', level: 'Beginner', method: 'Beginner',
     subtitle: '4-step method · white bottom',
     notation: 'The guide’s arrows, puzzle held face-on: R↓ turns the top-front-right corner (front moves '
             + 'to the right), L↓ the top-front-left corner (front moves to the left); R↑ and L↑ turn them back. '
