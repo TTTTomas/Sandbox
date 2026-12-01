@@ -184,12 +184,13 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
     renderAlgline();
   }
 
-  /* ---------- Modes: learn (algorithm shown), practice and drill (hidden) ---------- */
-  let mode = ['learn','practice','drill'].includes(store.get('trainer-mode')) ? store.get('trainer-mode') : 'learn';
+  /* ---------- Modes: learn (algorithm shown) and practice (hidden, rated) ---------- */
+  // (practice was once split into practice and drill; a saved 'drill' is practice now)
+  let mode = { learn:'learn', practice:'practice', drill:'practice' }[store.get('trainer-mode')] || 'learn';
   let shown = 0;                       // moves of the algorithm revealed so far
   const revealedCount = () => mode === 'learn' ? current.toks.length : Math.max(shown, idx);
 
-  // Drill: random cases from the groups you include; "Knew it" marks a case learned.
+  // Practice: the groups you include in the case menu; "Knew it" marks a case learned.
   // Per puzzle, saved on the device, keyed by the case's stable signature.
   const readSet = k => { try { return new Set(JSON.parse(store.get(k) || '[]')); } catch { return new Set(); } };
   const saveSet = (k, set) => store.set(k, JSON.stringify([...set]));
@@ -197,41 +198,49 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
   let skipLearned = store.get('trainer-skip-learned') !== 'false';
   const inScope = c => !excluded.has(c.group);
   const drillPool = () => P.CASES.filter(c => inScope(c) && !(skipLearned && learned.has(c.sig)));
-  let drillBack = [];                  // drill cases seen, for swiping back
-  function nextDrill(){
-    const pool = drillPool();
+  // After a dice roll the next case (Again / Knew it) is random too; after a
+  // swipe or a pick from the list it is the next one in order.
+  let shuffle = false;
+  function randomCase(){
+    const pool = mode === 'learn' ? P.CASES : drillPool();
     if (!pool.length){ updateModeUi(); return; }
     const others = pool.length > 1 && current ? pool.filter(c => c !== current) : pool;
-    if (current) drillBack.push(current);
+    shuffle = true;
     loadCase(others[Math.floor(Math.random() * others.length)]);
   }
   function rate(knew){
+    const before = browseList(), i = before.indexOf(current);
     if (knew) learned.add(current.sig); else learned.delete(current.sig);
     saveSet('trainer-learned-' + P.id, learned);
     buildList();
-    nextDrill();
+    if (shuffle){ randomCase(); return; }
+    const pool = drillPool();
+    if (!pool.length){ updateModeUi(); return; }
+    // the next case in order after this one that is still in the selection
+    const order = i < 0 ? before : before.slice(i + 1).concat(before.slice(0, i + 1));
+    loadCase(order.find(c => c !== current && pool.includes(c)) || pool.find(c => c !== current) || pool[0]);
   }
   function updateModeUi(){
     document.body.classList.toggle('mode-learn', mode === 'learn');
     document.body.classList.toggle('mode-practice', mode === 'practice');
-    document.body.classList.toggle('mode-drill', mode === 'drill');
     document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
     if (!current) return;
     updateCasePos();
     const all = revealedCount() >= current.toks.length;
     $('revealRow').hidden = mode === 'learn' || all;
-    $('rateRow').hidden = mode !== 'drill' || !all;
+    $('rateRow').hidden = mode !== 'practice' || !all;
     const scope = P.CASES.filter(inScope), done = scope.filter(c => learned.has(c.sig)).length;
-    $('drillStat').hidden = mode !== 'drill';
+    $('drillStat').hidden = mode !== 'practice';
     $('drillStat').textContent = !drillPool().length
       ? (scope.length ? `All ${scope.length} cases in your selection are learned. Reset learned cases or include more groups in the case menu.`
                       : 'No groups selected. Include some in the case menu.')
       : `${done} / ${scope.length} learned in your selection`;
   }
   function setMode(m){
+    if (m === mode){ if (m === 'practice') slideCase(1, true); return; }   // tap Practice again: a random case
     mode = m; store.set('trainer-mode', m);
     updateModeUi();
-    if (m === 'drill') nextDrill(); else if (current) loadCase(current);
+    if (current) loadCase(current);
   }
 
   function loadCase(c){
@@ -346,11 +355,11 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
       if (c.group !== lastGroup){
         const h = document.createElement('div'), g = c.group;
         h.className = 'grouphdr' + (excluded.has(g) ? ' off' : '');
-        // in drill mode, tapping a group header includes/excludes it
+        // in practice, tapping a group header includes/excludes it
         h.innerHTML = `<span class="incl"><i class="ph ${excluded.has(g) ? 'ph-square' : 'ph-check-square'}"></i></span><span></span>`;
         h.lastChild.textContent = g;
         h.onclick = () => {
-          if (mode !== 'drill') return;
+          if (mode !== 'practice') return;
           excluded.has(g) ? excluded.delete(g) : excluded.add(g);
           saveSet('trainer-excluded-' + P.id, excluded);
           buildList(); updateModeUi();
@@ -365,7 +374,7 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
         + `<span>${c.toks.length} moves</span></div>`
         + `<div class="alg">${c.alg}</div>`
         + `<div class="cdesc">${c.desc}</div>`;
-      el.onclick = () => { loadCase(c); closeDrawer(); };
+      el.onclick = () => { shuffle = false; loadCase(c); closeDrawer(); };
       list.appendChild(el);
     });
   }
@@ -412,13 +421,12 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
     viewAnim++; viewIdx = 0;
     [viewX, viewY] = [P.views[0].x, P.views[0].y];
     updateViewBtn();
-    current = null; drillBack = [];
+    current = null; shuffle = false;
     learned = readSet('trainer-learned-' + P.id);
     excluded = readSet('trainer-excluded-' + P.id);
     buildList();
     const saved = +store.get('trainer-case-' + P.id);
     loadCase(P.CASES.find(c => c.num === saved) || P.CASES[0]);
-    if (mode === 'drill') nextDrill();
     applyView();
   }
 
@@ -466,6 +474,7 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
 
   /* ---------- Wire up ---------- */
   document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+  $('diceBtn').onclick = () => slideCase(1, true);
   $('hintBtn').onclick   = hint;
   $('revealBtn').onclick = revealAll;
   $('knewBtn').onclick   = () => rate(true);
@@ -509,33 +518,32 @@ import { buildModel, DESIGNS } from './models.js?v=32';   // bump with app.js
   applyTheme();
 
   /* ---------- Next / previous case: swipe the case card, or ↑ ↓ ---------- */
-  // Learn: every case in list order; practice: the groups you include; drill:
-  // forward is a new random case, back is the one you had before.
+  // Learn: every case in list order. Practice: the cases in your selection
+  // (included groups, minus learned ones if skipped), in list order. The dice
+  // on the card picks a random case instead.
   function browseList(){
-    const l = mode === 'practice' ? P.CASES.filter(inScope) : P.CASES;
-    return l.length ? l : P.CASES;
+    if (mode === 'learn') return P.CASES;
+    const pool = drillPool();
+    if (current && !pool.includes(current)) return P.CASES.filter(c => c === current || pool.includes(c));
+    return pool.length ? pool : [current].filter(Boolean);
   }
   function updateCasePos(){
     const l = browseList(), i = l.indexOf(current);
-    $('casePos').textContent = mode === 'drill' || i < 0 ? '' : `${i + 1} / ${l.length}`;
+    $('casePos').textContent = i < 0 ? '' : `${i + 1} / ${l.length}`;
   }
   function stepCase(dir){
-    if (mode === 'drill'){
-      if (dir > 0) nextDrill();
-      else if (drillBack.length) loadCase(drillBack.pop());
-      return;
-    }
     const l = browseList(), i = l.indexOf(current);
-    loadCase(l[i < 0 ? 0 : (i + dir + l.length) % l.length]);
+    if (!l.length) return;
+    shuffle = false;
+    loadCase(l[i < 0 ? (dir > 0 ? 0 : l.length - 1) : (i + dir + l.length) % l.length]);
   }
   const card = document.querySelector('.infobar');
-  function slideCase(dir){
-    if (mode === 'drill' && dir < 0 && !drillBack.length){ snapBack(); return; }
+  function slideCase(dir, random = false){
     const w = card.offsetWidth;
     card.style.transition = 'transform .14s ease-in, opacity .14s ease-in';
     card.style.transform = `translateX(${-dir * w}px)`; card.style.opacity = '0';
     setTimeout(() => {
-      stepCase(dir);
+      random ? randomCase() : stepCase(dir);
       card.style.transition = 'none';
       card.style.transform = `translateX(${dir * w * 0.6}px)`;
       card.offsetWidth;                                   // apply before animating in
