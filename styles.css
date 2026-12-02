@@ -269,6 +269,7 @@ button i{vertical-align:middle; line-height:1}
 .moderow{display:flex; align-items:center; gap:10px; width:100%; max-width:360px}
 .modeseg{flex:1 1 auto; min-width:0}
 .mv.hidden{color:var(--dim)}   /* hidden moves: a normal chip showing '?' */
+.freemv{align-self:center; padding:3px 8px; border-radius:6px; background:var(--chip); color:var(--txt); font-style:italic; box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent)}
 .btnrow{display:flex; gap:8px; margin-top:12px}
 .btnrow[hidden]{display:none}
 .btnrow button{

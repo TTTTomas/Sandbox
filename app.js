@@ -7,7 +7,7 @@
      CASES: [{ num, group, alg, toks, desc }]
    Its 3D model lives in models.js (buildModel). */
 import * as THREE from 'three';
-import { buildModel, DESIGNS } from './models.js?v=43';   // bump with app.js
+import { buildModel, DESIGNS } from './models.js?v=44';   // bump with app.js
 
 (function () {
   "use strict";
@@ -56,7 +56,7 @@ import { buildModel, DESIGNS } from './models.js?v=43';   // bump with app.js
     frameQueued = true;
     requestAnimationFrame(() => { frameQueued = false; renderer.render(scene, camera); });
   }
-  function render(st){ model.render(st, current, idx); draw(); }
+  function render(st){ model.render(st, current, freeMoves.length ? null : idx); draw(); }
   window.addEventListener('puzzle-texture', draw);     // the logo texture has loaded
   function refreshCubeTheme(){ if (model){ model.setTheme(); draw(); } }
 
@@ -116,32 +116,59 @@ import { buildModel, DESIGNS } from './models.js?v=43';   // bump with app.js
   /* ---------- Dragging: the whole cube area, below the header down to the modes ----------
      The area is .stage, widened by its ::before (CSS). A drag starts here unless
      it begins on a button. What a drag does is decided when it starts (dragKind):
-     for now always 'view' (rotate the whole puzzle); later a drag that starts on
-     the puzzle itself can turn a side instead. A tap (no drag) pauses playback. */
+     'view' rotates the whole puzzle; 'turn' (a drag that starts on the puzzle,
+     where the puzzle allows it) turns the side under the finger. A tap (no drag)
+     pauses playback. */
   const stageEl = sceneEl.parentElement;
   let drag = null;
-  const dragKind = e => 'view';
+  const ray = new THREE.Raycaster();
+  const canTurn = () => P.sideTurns && model && model.pick && mode === 'learn' && current && !busy && !playing;
+  function pickAt(x, y){
+    const r = renderer.domElement.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2((x - r.left) / r.width * 2 - 1, -((y - r.top) / r.height) * 2 + 1), camera);
+    scene.updateMatrixWorld();
+    return model.pick(ray);
+  }
+  function dragKind(e){
+    const hit = canTurn() && pickAt(e.clientX, e.clientY);
+    return hit ? { kind:'turn', hit } : { kind:'view' };
+  }
   stageEl.addEventListener('pointerdown', e => {
     if (e.target.closest('button') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (drag) return;                             // one finger at a time
     viewAnim++;                                   // a drag takes over from a view animation
-    drag = { kind: dragKind(e), id: e.pointerId, x:e.clientX, y:e.clientY, vx:viewX, vy:viewY, t:performance.now(), moved:false };
+    drag = { ...dragKind(e), id: e.pointerId, x:e.clientX, y:e.clientY, vx:viewX, vy:viewY, t:performance.now(), moved:false };
     stageEl.setPointerCapture(e.pointerId);
   });
   stageEl.addEventListener('pointermove', e => {
     if (!drag || e.pointerId !== drag.id) return;
-    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) drag.moved = true;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.hypot(dx, dy) > 6) drag.moved = true;
     if (drag.kind === 'view'){
-      viewY = drag.vy + (e.clientX - drag.x) * 0.5 * (mirror ? -1 : 1);
-      viewX = Math.max(-89, Math.min(89, drag.vx - (e.clientY - drag.y) * 0.5));
+      viewY = drag.vy + dx * 0.5 * (mirror ? -1 : 1);
+      viewX = Math.max(-89, Math.min(89, drag.vx - dy * 0.5));
       applyView();
+    } else if (drag.kind === 'turn'){
+      if (!drag.turn){
+        if (Math.hypot(dx, dy) < 10) return;      // wait until the direction is clear
+        if (busy){ drag.kind = 'none'; return; }
+        drag.turn = startTurn(drag.hit, dx, dy);
+      }
+      const T = drag.turn;
+      T.angle = (dx * T.sx + dy * T.sy) / T.px90 * (Math.PI / 2) * T.sgn;
+      T.pivot.quaternion.setFromAxisAngle(T.axis, T.angle);
+      draw();
     }
   });
-  stageEl.addEventListener('pointerup', e => {
-    if (!drag || e.pointerId !== drag.id) return;
-    if (!drag.moved && performance.now() - drag.t < 500 && playing) stopPlay();
-    drag = null; updateViewBtn();
-  });
-  stageEl.addEventListener('pointercancel', () => { drag = null; updateViewBtn(); });
+  function endDrag(e, cancel){
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    const d = drag; drag = null;
+    if (d.kind === 'turn' && d.turn) finishTurn(d.turn, cancel);
+    else if (!cancel && !d.moved && performance.now() - d.t < 500 && playing) stopPlay();
+    updateViewBtn();
+  }
+  stageEl.addEventListener('pointerup', e => endDrag(e, false));
+  stageEl.addEventListener('pointercancel', e => endDrag(e, true));
   // Keep touch drags in the area from scrolling the page.
   stageEl.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive:false });
 
@@ -171,8 +198,89 @@ import { buildModel, DESIGNS } from './models.js?v=43';   // bump with app.js
     });
   }
 
+  /* ---------- Turning a side by dragging it ----------
+     The turn is chosen once the finger has moved a little: of the two directions
+     along the face that was touched, the one closest to the drag. Its layer then
+     follows the finger and snaps to the nearest quarter turn on release. */
+  const AX = [new THREE.Vector3(1,0,0), new THREE.Vector3(0,1,0), new THREE.Vector3(0,0,1)];
+  const LETTERS = [['L','R'], ['D','U'], ['B','F']];
+  const CLOCKWISE_NEG = { R:1, U:1, F:1 };      // R, U, F turn -90° about their axis; L, D, B +90°
+  function toScreen(local){
+    const v = model.group.localToWorld(local.clone()).project(camera), r = renderer.domElement.getBoundingClientRect();
+    return [(v.x + 1) / 2 * r.width, (1 - v.y) / 2 * r.height];
+  }
+  function startTurn(hit, dx, dy){
+    busy = true; updateProgress();
+    const p0 = toScreen(hit.point);
+    let best = null;
+    for (const t of AX){
+      if (Math.abs(t.dot(hit.n)) > 0.5) continue;
+      const p1 = toScreen(hit.point.clone().addScaledVector(t, 0.6));
+      const sx = p1[0] - p0[0], sy = p1[1] - p0[1], L = Math.hypot(sx, sy) || 1e-6;
+      const score = Math.abs(dx * sx + dy * sy) / L;
+      if (!best || score > best.score) best = { t, sx: sx / L, sy: sy / L, L, score };
+    }
+    // dragging the touched face along +t turns its layer about k = n × t
+    const k = new THREE.Vector3().crossVectors(hit.n, best.t);
+    const i = [0, 1, 2].find(j => Math.abs(k.getComponent(j)) > 0.5);
+    const letter = LETTERS[i][hit.pos[i] > 0 ? 1 : 0];
+    const { pieces } = model.turn(letter);
+    const pivot = new THREE.Group();
+    model.group.add(pivot);
+    pieces.forEach(o => pivot.add(o));
+    return { axis: AX[i], sgn: Math.sign(k.getComponent(i)), sx: best.sx, sy: best.sy,
+             px90: Math.max(40, best.L * 2), letter, pieces, pivot, angle: 0 };
+  }
+  function finishTurn(T, cancel){
+    const Q = Math.PI / 2, q = cancel ? 0 : Math.round(T.angle / Q);
+    const from = T.angle, to = q * Q, dur = 70 + Math.min(1, Math.abs(to - from) / Q) * 160, t0 = performance.now();
+    const frame = now => {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      T.pivot.quaternion.setFromAxisAngle(T.axis, from + (to - from) * e);
+      renderer.render(scene, camera);
+      if (k < 1){ requestAnimationFrame(frame); return; }
+      T.pieces.forEach(o => model.group.add(o));
+      model.settle(T.pieces);
+      model.group.remove(T.pivot);
+      const n = (((T.letter in CLOCKWISE_NEG ? -q : q) % 4) + 4) % 4;
+      if (n) freeTurn(T.letter + ['', '', '2', "'"][n]); else render(state);
+      endBusy();
+    };
+    requestAnimationFrame(frame);
+  }
+
+  // Own turns. While they lead away from the algorithm they are kept in
+  // freeMoves (merged per side, so R then R' cancels): back undoes them, and a
+  // move chip first undoes them, then plays. Turning back onto any position of
+  // the algorithm (doing its next move, say) puts the trainer at that position.
+  const qTurns = t => t.endsWith('2') ? 2 : t.endsWith("'") ? 3 : 1;
+  const sameState = (a, b) => Object.keys(a).every(k => b[k] && Object.keys(a[k]).every(d => a[k][d] === b[k][d]));
+  let algCache = null;
+  function algStates(){
+    if (algCache && algCache.c === current) return algCache.s;
+    let s = startState(current);
+    const out = [s];
+    for (const t of current.toks){ s = P.applyToken(s, t); out.push(s); }
+    algCache = { c: current, s: out };
+    return out;
+  }
+  function freeTurn(tok){
+    state = P.applyToken(state, tok);
+    const last = freeMoves[freeMoves.length - 1];
+    if (last && last[0] === tok[0]){
+      freeMoves.pop();
+      const n = (qTurns(last) + qTurns(tok)) % 4;
+      if (n) freeMoves.push(tok[0] + ['', '', '2', "'"][n]);
+    } else freeMoves.push(tok);
+    let at = -1;
+    algStates().forEach((s, k) => { if (sameState(s, state) && (at < 0 || Math.abs(k - idx) < Math.abs(at - idx))) at = k; });
+    if (at >= 0){ idx = at; freeMoves = []; }
+    render(state); renderAlgline();
+    if (!freeMoves.length) syncUrl();
+  }
+
   /* ---------- Trainer state ---------- */
-  let current = null, state = null, idx = 0, busy = false, playing = false;
+  let current = null, state = null, idx = 0, busy = false, playing = false, freeMoves = [];
   let pending = null;   // case or puzzle picked while a move was animating
 
   // End of an animated step. If a case or puzzle was picked mid-move, switch now
@@ -254,15 +362,17 @@ import { buildModel, DESIGNS } from './models.js?v=43';   // bump with app.js
   }
 
   // at: start this many moves into the algorithm (from a link)
+  function startState(c){
+    if (c.start) return JSON.parse(JSON.stringify(c.start));    // the puzzle's own start position
+    let s = P.solvedState();                                     // or: the case is the algorithm undone
+    P.invertAlg(c.toks).forEach(t => s = P.applyToken(s, t));
+    return s;
+  }
   function loadCase(c, at = 0){
     stopPlay();
     if (busy){ pending = () => loadCase(c, at); return; }
-    current = c;
-    if (c.start) state = JSON.parse(JSON.stringify(c.start));   // the puzzle's own start position
-    else {                                                       // or: the case is the algorithm undone
-      state = P.solvedState();
-      P.invertAlg(c.toks).forEach(t => state = P.applyToken(state, t));
-    }
+    current = c; freeMoves = [];
+    state = startState(c);
     idx = Math.max(0, Math.min(c.toks.length, at | 0));
     for (let i = 0; i < idx; i++) state = P.applyToken(state, c.toks[i]);
     shown = 0;
@@ -319,7 +429,8 @@ import { buildModel, DESIGNS } from './models.js?v=43';   // bump with app.js
     const line = $('algline'); line.innerHTML = '';
     const open = revealedCount();
     const rw = document.createElement('button');
-    rw.className = 'mv rewind' + (idx === 0 ? ' at' : '');
+    const free = freeMoves.length > 0;
+    rw.className = 'mv rewind' + (idx === 0 && !free ? ' at' : '');
     rw.title = 'Back to the start'; rw.setAttribute('aria-label', 'Back to the start');
     rw.innerHTML = '<i class="ph ph-arrow-counter-clockwise"></i>';
     rw.onclick = reset;
@@ -327,23 +438,30 @@ import { buildModel, DESIGNS } from './models.js?v=43';   // bump with app.js
     current.toks.forEach((t, i) => {
       const s = document.createElement('button');
       const hidden = i >= open;
-      s.className = 'mv' + (i < idx ? ' done' : '') + (i === idx ? ' next' : '') + (hidden ? ' hidden' : '');
+      s.className = 'mv' + (i < idx ? ' done' : '') + (i === idx && !free ? ' next' : '') + (hidden ? ' hidden' : '');
       s.textContent = hidden ? '?' : (mirror ? mirrorTok(t) : t);
       if (hidden) s.disabled = true;
       else { s.title = 'Play to here'; s.onclick = () => goTo(i + 1); }
       line.appendChild(s);
     });
+    if (free){                                    // own turns away from the algorithm
+      const f = document.createElement('span');
+      f.className = 'freemv';
+      f.title = 'Your own turns. Back undoes them; a move chip undoes them and plays.';
+      f.textContent = freeMoves.map(t => mirror ? mirrorTok(t) : t).join(' ');
+      line.appendChild(f);
+    }
     if (mode !== 'learn') updateModeUi();
   }
   function hint(){ if (mode !== 'learn'){ shown = Math.min(current.toks.length, revealedCount() + 1); renderAlgline(); } }
   function revealAll(){ if (mode !== 'learn'){ shown = current.toks.length; renderAlgline(); } }
   function updateProgress(){
-    $('back').disabled = idx === 0 && !playing;
-    $('fwd').disabled  = idx === current.toks.length && !playing;
+    $('back').disabled = idx === 0 && !freeMoves.length && !playing;
+    $('fwd').disabled  = (idx === current.toks.length || freeMoves.length > 0) && !playing;
   }
 
   async function stepForward(){
-    if (busy || idx >= current.toks.length) return false;
+    if (busy || freeMoves.length || idx >= current.toks.length) return false;
     busy = true; updateProgress();
     const tok = current.toks[idx];
     await animateMove(tok);
@@ -352,7 +470,17 @@ import { buildModel, DESIGNS } from './models.js?v=43';   // bump with app.js
     return !endBusy();
   }
   async function stepBackOnce(dur){
-    if (busy || idx <= 0) return false;
+    if (busy) return false;
+    if (freeMoves.length){                         // undo the last own turn
+      busy = true; updateProgress();
+      const inv = P.invertTok(freeMoves[freeMoves.length - 1]);
+      await animateMove(inv, dur);
+      state = P.applyToken(state, inv); freeMoves.pop();
+      render(state); renderAlgline();
+      if (!freeMoves.length) syncUrl();
+      return !endBusy();
+    }
+    if (idx <= 0) return false;
     busy = true; updateProgress();
     const inv = P.invertTok(current.toks[idx - 1]);
     await animateMove(inv, dur);
@@ -371,8 +499,9 @@ import { buildModel, DESIGNS } from './models.js?v=43';   // bump with app.js
     if (busy) await new Promise(r => { const w = () => busy ? setTimeout(w, 20) : r(); w(); });
     playing = true; updateProgress();
     const c = current;
-    while (playing && current === c && idx !== target){
-      const ok = idx < target ? await stepForward() : await stepBackOnce(fastRun ? 150 : undefined);
+    while (playing && current === c && (freeMoves.length || idx !== target)){
+      const ok = freeMoves.length ? await stepBackOnce(150)
+               : idx < target ? await stepForward() : await stepBackOnce(fastRun ? 150 : undefined);
       if (!ok) break;
       if (idx !== target && !fastRun) await new Promise(r => setTimeout(r, Math.max(80, animDur * 0.35)));
     }

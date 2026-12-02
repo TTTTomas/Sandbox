@@ -253,6 +253,23 @@ function cube3Model(P, cssVar, stickerless, { spacing = 1, size = 1, logo: logoS
     settle(objs){
       for (const c of pieces) if (objs.includes(c.obj)){ c.obj.position.set(...home(c.pos)); c.obj.rotation.set(0,0,0); }
     },
+    // The piece and face under a ray (for turning a side by dragging it):
+    // { pos: grid position, n: the face's outward direction, point } in the
+    // turning group's coordinates, or null.
+    pick(ray){
+      for (const h of ray.intersectObjects(group.children, true)){
+        let o = h.object;
+        while (o && o.parent !== group) o = o.parent;
+        const c = pieces.find(q => q.obj === o);
+        if (!c) continue;
+        const point = group.worldToLocal(h.point.clone());
+        const off = point.clone().sub(new THREE.Vector3(...home(c.pos)));
+        let best = null, bd = -Infinity;
+        for (const d of outerDirs(c.pos)){ const x = off.dot(DIRVEC[d]); if (x > bd){ bd = x; best = d; } }
+        return best && { pos: c.pos, n: DIRVEC[best].clone(), point };
+      }
+      return null;
+    },
   };
   return model;
 }
