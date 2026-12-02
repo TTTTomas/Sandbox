@@ -17,7 +17,7 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
     get(k){ try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v){ try { localStorage.setItem(k, v); } catch { /* private mode: not saved */ } },
   };
-  const PUZZLE_ORDER = ['cube2', 'cube2Ortega', 'cube2CLL', 'cube3', 'skewbBeginner', 'skewb', 'pyraminx'].filter(id => window.PUZZLES && window.PUZZLES[id]);
+  const PUZZLE_ORDER = ['cube2', 'cube2Ortega', 'cube2CLL', 'cube3', 'cube3OLL2', 'skewbBeginner', 'skewb', 'pyraminx'].filter(id => window.PUZZLES && window.PUZZLES[id]);
   let P = window.PUZZLES[store.get('trainer-puzzle')] || window.PUZZLES.cube3 || window.PUZZLES[PUZZLE_ORDER[0]];
 
   /* ---------- Scene ---------- */
