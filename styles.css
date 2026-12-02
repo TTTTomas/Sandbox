@@ -293,7 +293,7 @@ button i{vertical-align:middle; line-height:1}
 }
 .btnrow button.strong{background:var(--accent); color:var(--on-accent); border-color:var(--accent); font-weight:700}
 .btnrow button i{font-size:16px}
-.drillstat{color:var(--dim); font-size:12px; margin-top:10px}
+.drillstat{width:100%; color:var(--dim); font-size:12px; padding:0 4px; margin:-4px 0 2px}   /* under the card, above the notation */
 .drillstat[hidden]{display:none}
 /* outside Learn mode the case menu hides algorithms (no spoilers) */
 body:not(.mode-learn) .case .alg{display:none}
