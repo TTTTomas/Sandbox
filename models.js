@@ -171,7 +171,7 @@ export function buildModel(P, cssVar, design = 'stickers'){
    { pos: grid position, n: the face's outward direction, point }, in the
    turning group's coordinates, or null. The face is the piece's outer side the
    point lies furthest out on. */
-function pickPiece(ray, group, pieces, outerDirs){
+function pickPiece(ray, group, pieces, outerDirs, dirOf = d => DIRS[d]){
   for (const h of ray.intersectObjects(group.children, true)){
     let o = h.object;
     while (o && o.parent !== group) o = o.parent;
@@ -179,8 +179,8 @@ function pickPiece(ray, group, pieces, outerDirs){
     if (!c) continue;
     const point = group.worldToLocal(h.point.clone()), off = point.clone().sub(o.position);
     let best = null, bd = -Infinity;
-    for (const d of outerDirs(c.pos)){ const x = off.dot(new THREE.Vector3(...DIRS[d])); if (x > bd){ bd = x; best = d; } }
-    return best && { pos: c.pos, n: new THREE.Vector3(...DIRS[best]), point };
+    for (const d of outerDirs(c.pos)){ const x = off.dot(new THREE.Vector3(...dirOf(d)).normalize()); if (x > bd){ bd = x; best = d; } }
+    return best && { pos: c.pos, n: new THREE.Vector3(...dirOf(best)).normalize(), point };
   }
   return null;
 }
@@ -541,7 +541,8 @@ function polytopeModel(P, cssVar, stickerless, spec){
     settle(objs){
       for (const c of pieces) if (objs.includes(c.obj)){ c.obj.position.set(0,0,0); c.obj.quaternion.identity(); }
     },
-    pick: ray => pickPiece(ray, inner, pieces, P.outerDirs),
+    // faces: the cube's +x… directions, or the puzzle's own face normals (Pyraminx FACE)
+    pick: ray => pickPiece(ray, inner, pieces, P.outerDirs, d => DIRS[d] || P.FACE[d]),
   };
 }
 

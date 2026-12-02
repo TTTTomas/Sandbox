@@ -57,12 +57,42 @@
     TOKENS[v.toLowerCase()] = { axis:VERT[v], deg:-120, minDot:2 };
     TOKENS[v.toLowerCase() + "'"] = { axis:VERT[v], deg:120, minDot:2 };
   }
+  // the rest of the puzzle below a vertex's layer (for turning by drag; not WCA moves)
+  for (const v in VERT){
+    TOKENS['[' + v + ']'] = { axis:VERT[v].map(x => -x), deg:120, minDot:0 };
+    TOKENS['[' + v + "]'"] = { axis:VERT[v].map(x => -x), deg:-120, minDot:0 };
+  }
   TOKENS.y = { axis:VERT.U, deg:-120, whole:true };
   TOKENS["y'"] = { axis:VERT.U, deg:120, whole:true };
   const ROT = {};
   for (const t in TOKENS) ROT[t] = rotMatrix(TOKENS[t].axis, TOKENS[t].deg);
   const turnSpec = tok => { const t = TOKENS[tok]; if (!t) throw new Error('Pyraminx: unknown move ' + tok); return t; };
   const turns = (tok, p) => { const t = turnSpec(tok); return t.whole || dot(t.axis, p) > t.minDot; };
+
+  /* Turning by drag (app.js): the turns a piece takes part in, one per vertex.
+     tok(q): q steps of +120° (right-handed) about the vertex: { tok, regrip }.
+     A tip turns alone (u, l, r, b); a centre or edge turns with its vertex's
+     layer (U, L, R, B). Below a vertex's layer is the rest of the puzzle; that
+     part turned by hand is named as the layer turned the other way plus a turn
+     of the whole puzzle (regrip), as WCA notation only turns the layers. */
+  const stepName = (letter, q) => { const m = (((-q) % 3) + 3) % 3; return m ? letter + (m === 2 ? "'" : '') : null; };
+  function dragTurns(pos){
+    return Object.keys(VERT).map(v => {
+      const axis = VERT[v], d = dot(axis, pos);
+      if (d > 2) return { axis, step: 2 * Math.PI / 3, part: v.toLowerCase(),
+                          tok: q => { const t = stepName(v.toLowerCase(), q); return t && { tok: t, regrip: false }; } };
+      if (d > 0) return { axis, step: 2 * Math.PI / 3, part: v,
+                          tok: q => { const t = stepName(v, q); return t && { tok: t, regrip: false }; } };
+      return { axis, step: 2 * Math.PI / 3, part: '[' + v + ']',
+               tok: q => { const t = stepName(v, -q); return t && { tok: t, regrip: true }; } };
+    });
+  }
+  // two turns of the same layer (or tip) as one; null if different
+  function mergeTurns(a, b){
+    if (a[0] !== b[0] || a[0] === '[') return null;
+    const n = ((a.endsWith("'") ? 2 : 1) + (b.endsWith("'") ? 2 : 1)) % 3;
+    return n ? [a[0] + (n === 2 ? "'" : '')] : [];
+  }
 
   function solvedState(colours = SOLVED_COLOR){
     const s = {};
@@ -179,6 +209,7 @@
     }],
     COLORS, VERT, FACE, HOMES, outerDirs, kind, vkey, BASIS, sameFaces,
     turnSpec, turns, solvedState, applyToken, parseAlg, invertTok, invertAlg,
+    sideTurns: true, dragTurns, mergeTurns,   // a side can be turned by dragging it
     isSolved, isFirstLayerSolved, caseSig, turnWholeU, describe, TOP_EDGES, CASES,
     // the logo: on the yellow sticker of the centre below the R (front-right) tip;
     LOGO: { at: vkey(CENTRES[2]), face:'Y' },   // centres stay in place (they only twist)

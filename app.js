@@ -7,7 +7,7 @@
      CASES: [{ num, group, alg, toks, desc }]
    Its 3D model lives in models.js (buildModel). */
 import * as THREE from 'three';
-import { buildModel, DESIGNS } from './models.js?v=47';   // bump with app.js
+import { buildModel, DESIGNS } from './models.js?v=48';   // bump with app.js
 
 (function () {
   "use strict";
@@ -774,8 +774,10 @@ import { buildModel, DESIGNS } from './models.js?v=47';   // bump with app.js
   function rebuildModel(redraw = false){
     if (model) grip.remove(model.root || model.group);
     model = buildModel(P, cssVar, design);
-    root.add(grip); grip.quaternion.identity();
+    root.add(grip); grip.quaternion.identity(); grip.position.set(0, 0, 0);
     grip.add(model.root || model.group);
+    // a regrip turns about the puzzle's own centre: move an offset (Pyraminx) onto the grip
+    grip.position.copy((model.root || model.group).position); (model.root || model.group).position.set(0, 0, 0);
     model.setTheme();
     if (redraw && state) render(state);
   }
