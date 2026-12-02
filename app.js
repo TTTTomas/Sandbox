@@ -444,13 +444,10 @@ import { buildModel, DESIGNS } from './models.js?v=44';   // bump with app.js
       else { s.title = 'Play to here'; s.onclick = () => goTo(i + 1); }
       line.appendChild(s);
     });
-    if (free){                                    // own turns away from the algorithm
-      const f = document.createElement('span');
-      f.className = 'freemv';
-      f.title = 'Your own turns. Back undoes them; a move chip undoes them and plays.';
-      f.textContent = freeMoves.map(t => mirror ? mirrorTok(t) : t).join(' ');
-      line.appendChild(f);
-    }
+    // own turns away from the algorithm: a pill on the cube (keeps the card's height); tap undoes them
+    const fm = $('freeMoves'), list = freeMoves.map(t => mirror ? mirrorTok(t) : t);
+    fm.hidden = !free;
+    if (free) fm.innerHTML = '<i class="ph ph-arrow-u-up-left"></i>' + (list.length > 5 ? '… ' : '') + list.slice(-5).join(' ');
     if (mode !== 'learn') updateModeUi();
   }
   function hint(){ if (mode !== 'learn'){ shown = Math.min(current.toks.length, revealedCount() + 1); renderAlgline(); } }
@@ -508,6 +505,7 @@ import { buildModel, DESIGNS } from './models.js?v=44';   // bump with app.js
     playing = false; if (current) updateProgress();
   }
   const reset = () => goTo(0, true);           // rewind quickly to the start position
+  $('freeMoves').onclick = () => goTo(idx, true);   // undo own turns, back to where they started
   function play(){                             // space: play to the end (again from the start if there)
     if (playing){ stopPlay(); return; }
     if (idx >= current.toks.length) loadCase(current);
