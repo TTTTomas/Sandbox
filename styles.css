@@ -179,7 +179,7 @@ button i{vertical-align:middle; line-height:1}
 .stepbtn i{font-size:22px}
 .stepbtn:active, .stagebtn:active{transform:scale(.94)}
 .stepbtn:disabled{opacity:.35; cursor:default}
-#back{left:4px} #fwd{right:4px}
+#back{left:4px} #fwd, #wholeBtn{right:4px}
 /* view and settings: smaller, on the top corners */
 .stagebtn{top:6px; bottom:auto; width:40px; height:40px}
 .stagebtn i{font-size:19px}

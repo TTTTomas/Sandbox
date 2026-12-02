@@ -324,6 +324,19 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
     if (mode === 'practice' && clean && !failed && idx === current.toks.length) celebrate();
   }
 
+  // The whole-puzzle turn the puzzle's algorithms use (the Skewb guide's turn→,
+  // Ortega's x2), the most used one if several; null if none.
+  const wholeCache = new WeakMap();
+  function wholeTok(){
+    if (!P.wholeTurn || !P.sideTurns) return null;
+    if (!wholeCache.has(P.CASES)){
+      const n = new Map();
+      for (const c of P.CASES) for (const t of c.toks) if (P.wholeTurn(t)) n.set(t, (n.get(t) || 0) + 1);
+      wholeCache.set(P.CASES, [...n].sort((a, b) => b[1] - a[1]).map(e => e[0])[0] || null);
+    }
+    return wholeCache.get(P.CASES);
+  }
+
   /* ---------- Practice by turning ----------
      A turn that is not the next move is a detour (the next chip turns red; a
      turn of the right side the wrong amount, like U for U2, only pulses and is
@@ -553,6 +566,7 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
                   + (off ? (inProgress() ? ' partial' : ' wrong') : '') + (gotFlash.has(i) ? ' got' : '') + (i === missedAt ? ' missed' : '');
       s.textContent = hidden ? '?' : (mirror ? mirrorTok(t) : t);
       if (hidden) s.disabled = true;
+      else if (mode === 'practice') s.disabled = true;     // practice: no jumping to a move
       else { s.title = 'Play to here'; s.onclick = () => goTo(i + 1); }
       line.appendChild(s);
     });
@@ -576,6 +590,16 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
   function updateProgress(){
     $('back').disabled = idx === 0 && !freeMoves.length && !playing;
     $('fwd').disabled  = (idx === current.toks.length || freeMoves.length > 0) && !playing;
+    // practice: no forward; where the algorithms turn the whole puzzle, a button for that instead
+    const w = wholeTok();
+    $('fwd').hidden = mode === 'practice';
+    $('wholeBtn').hidden = mode !== 'practice' || !w;
+    if (w){
+      const lbl = `Turn the whole puzzle (${w})`;
+      $('wholeBtn').innerHTML = `<i class="ph ${/^x/.test(w) ? 'ph-arrows-down-up' : /←/.test(w) ? 'ph-arrow-arc-left' : 'ph-arrow-arc-right'}"></i>`;
+      $('wholeBtn').title = lbl; $('wholeBtn').setAttribute('aria-label', lbl);
+      $('wholeBtn').disabled = !canTurn() && !busy;
+    }
   }
 
   async function stepForward(){
@@ -804,6 +828,14 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
   $('drawerClose').onclick = closeDrawer;
   backdrop.onclick        = closeDrawer;
   $('fwd').onclick        = () => { stopPlay(); stepForward(); };
+  $('wholeBtn').onclick   = async () => {           // practice: turn the whole puzzle, as an own turn
+    const tok = wholeTok();
+    if (!tok || !canTurn()) return;
+    busy = true; updateProgress();
+    await animateMove(tok, Math.min(animDur, 450));
+    freeTurn(tok);
+    endBusy();
+  };
   $('back').onclick       = stepBack;
   $('speed').oninput      = e => { animDur = 1480 - (+e.target.value); };
   $('search').oninput     = e => buildList(e.target.value);
