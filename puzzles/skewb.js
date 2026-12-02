@@ -353,6 +353,7 @@
     COLORS, HOMES, outerDirs, isCorner, AXIS, moves, turns, turnSpec, vkey, sameFaces,
     solvedState, applyToken, parseAlg, invertTok, invertAlg,
     sideTurns: true, dragTurns, mergeTurns,   // a side can be turned by dragging it (Learn mode, for now)
+    wholeTurn: tok => { const t = TOKENS[tok]; return t && t.whole ? { axis: t.axis, deg: t.deg } : null; },   // turn→ / turn←
     isSolved, isSolvedAnyHold, isFirstLayerSolved, caseSig, turnWholeY, CASES,
     LOGO: { colours:'W', face:'W' },   // the logo: on the white centre
   };

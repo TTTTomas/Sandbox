@@ -166,6 +166,7 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
     if (!drag || (e && e.pointerId !== drag.id)) return;
     const d = drag; drag = null;
     if (d.kind === 'turn' && d.turn) finishTurn(d.turn, cancel);
+    else if (d.kind === 'view' && d.moved && !cancel) viewTurn(d);
     else if (!cancel && !d.moved && performance.now() - d.t < 500 && playing) stopPlay();
     updateViewBtn();
   }
@@ -235,6 +236,21 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
     pieces.forEach(o => pivot.add(o));
     // the layer keeps up with the finger (a touch faster than the spot itself)
     return { ...best, pxPerRad: best.L / 1.15, pieces, pivot, angle: 0 };
+  }
+  /* When the next move turns the whole puzzle about its vertical axis (the
+     Skewb guide's turn→ / turn←, a y on the cube), rotating the view by about
+     that much (within 40°), the right way, counts as doing it: the engine
+     state takes the move, the view takes back the same turn (nothing jumps),
+     then the view settles on its usual angle. */
+  function viewTurn(d){
+    if (!canTurn() || freeMoves.length || mirror || !P.wholeTurn) return;
+    const tok = current.toks[idx], w = tok && P.wholeTurn(tok);
+    if (!w || w.axis[0] || w.axis[2] || !w.axis[1]) return;
+    const a = w.deg * Math.sign(w.axis[1]), moved = viewY - d.vy;
+    if (Math.abs(((moved - a) % 360 + 540) % 360 - 180) > 40) return;
+    viewY -= a;
+    freeTurn(tok);
+    setView(viewIdx);
   }
   function finishTurn(T, cancel){
     const step = T.c.step, q = cancel ? 0 : Math.round(T.angle / step);

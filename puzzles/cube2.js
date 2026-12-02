@@ -98,6 +98,9 @@
     solvedState, applyToken: C3.applyToken, parseAlg: C3.parseAlg, invertTok: C3.invertTok, invertAlg: C3.invertAlg,
     isSolved, firstLayerSolved, yellowUp, CASES,
     sideTurns: true, dragTurns, mergeTurns,   // a side can be turned by dragging it (Learn mode, for now)
+    // x, y, z: the whole cube (like R, U, F)
+    wholeTurn: tok => 'xyz'.includes(tok[0]) ? { axis: [0,1,2].map(i => +(i === 'xyz'.indexOf(tok[0]))),
+                                                 deg: -90 * (tok.endsWith('2') ? 2 : tok.endsWith("'") ? -1 : 1) } : null,
     // the logo: on the white of the white-green-red corner, upright toward its green side
     LOGO: { colours:'GRW', face:'W', up:'G' },
   };
