@@ -269,15 +269,21 @@ button i{vertical-align:middle; line-height:1}
 .moderow{display:flex; align-items:center; gap:10px; width:100%; max-width:360px}
 .modeseg{flex:1 1 auto; min-width:0}
 .mv.hidden{color:var(--dim)}   /* hidden moves: a normal chip showing '?' */
-.freemoves{position:absolute; bottom:6px; left:4px; z-index:1;
-  max-width:calc(100% - 66px); height:46px; padding:0 16px 0 13px; border-radius:999px; display:flex; align-items:center; gap:6px;
-  background:var(--glass2); border:1px solid var(--glass-line); color:var(--txt); font:inherit; font-size:15px; font-style:italic;
-  white-space:nowrap; overflow:hidden; cursor:pointer; -webkit-tap-highlight-color:transparent;
+/* own turns: in the back button's place, centred on its height. Left part
+   (the icon) undoes all of them quickly, the moves undo the last one. */
+.freemoves{position:absolute; bottom:13px; left:4px; z-index:1; max-width:calc(100% - 66px); height:32px;
+  display:flex; align-items:stretch; border-radius:999px; overflow:hidden;
+  background:var(--glass2); border:1px solid var(--glass-line);
   -webkit-backdrop-filter:var(--frost); backdrop-filter:var(--frost);
   box-shadow:inset 0 1px 0 var(--rim), 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent), 0 4px 14px rgba(0,0,0,.18)}
-.freemoves i{font-style:normal; font-size:20px}
 .freemoves[hidden]{display:none}
-.freemoves:active{transform:scale(.95)}
+.freemoves button{background:none; border:0; margin:0; color:var(--txt); font:inherit; cursor:pointer;
+  display:flex; align-items:center; -webkit-tap-highlight-color:transparent}
+.freemoves button:active{background:color-mix(in srgb, var(--accent) 22%, transparent)}
+.freemoves button:focus:not(:focus-visible){outline:none}
+.undoall{padding:0 9px 0 12px; border-right:1px solid var(--glass-line) !important}
+.undoall i{font-size:17px}
+.undoone{padding:0 13px 0 9px; font-size:14px !important; font-style:italic !important; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0}
 .stepbtn[hidden]{display:none}
 .btnrow{display:flex; gap:8px; margin-top:12px}
 .btnrow[hidden]{display:none}

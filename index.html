@@ -15,7 +15,7 @@
 <title>Cube Trainer</title>
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
-<link rel="stylesheet" href="styles.css?v=50">
+<link rel="stylesheet" href="styles.css?v=51">
 </head>
 <body>
 
@@ -98,7 +98,10 @@
     <button class="stagebtn" id="viewBtn" title="Change view" aria-label="Change view"><i class="ph ph-camera-rotate"></i></button>
     <span class="viewname" id="viewName"></span>
     <button class="stepbtn" id="back" title="Previous move (←)" aria-label="Previous move"><i class="ph ph-caret-left"></i></button>
-    <button class="freemoves" id="freeMoves" hidden title="Your own turns. Tap to undo them" aria-label="Undo your own turns"></button>
+    <div class="freemoves" id="freeMoves" hidden>
+      <button class="undoall" id="undoAll" title="Undo all your own turns" aria-label="Undo all your own turns"><i class="ph ph-arrow-u-up-left"></i></button>
+      <button class="undoone" id="undoOne" title="Undo your last turn" aria-label="Undo your last turn"></button>
+    </div>
     <button class="stepbtn" id="fwd" title="Next move (→)" aria-label="Next move"><i class="ph ph-caret-right"></i></button>
   </div>
 
@@ -142,6 +145,6 @@
 <script src="puzzles/skewb.js?v=42"></script>
 <script src="puzzles/skewb-beginner.js?v=24"></script>
 <script src="puzzles/pyraminx.js?v=40"></script>
-<script type="module" src="app.js?v=51"></script>
+<script type="module" src="app.js?v=52"></script>
 </body>
 </html>

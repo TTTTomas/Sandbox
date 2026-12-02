@@ -464,10 +464,10 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
       line.appendChild(s);
     });
     // own turns away from the algorithm: a pill on the cube in the back button's place
-    // (keeps the card's height); a tap undoes the last one, as back does
+    // (keeps the card's height); its moves undo the last one, as back does, its icon all of them
     const fm = $('freeMoves'), list = freeMoves.map(t => mirror ? mirrorTok(t) : t);
     fm.hidden = !free; $('back').hidden = free;
-    if (free) fm.innerHTML = '<i class="ph ph-arrow-u-up-left"></i>' + (list.length > 5 ? '… ' : '') + list.slice(-5).join(' ');
+    if (free) $('undoOne').textContent = (list.length > 5 ? '… ' : '') + list.slice(-5).join(' ');
     if (mode !== 'learn') updateModeUi();
   }
   function hint(){ if (mode !== 'learn'){ shown = Math.min(current.toks.length, revealedCount() + 1); renderAlgline(); } }
@@ -525,7 +525,8 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
     playing = false; if (current) updateProgress();
   }
   const reset = () => goTo(0, true);           // rewind quickly to the start position
-  $('freeMoves').onclick = () => stepBack();   // undo the last own turn
+  $('undoOne').onclick = () => stepBack();            // undo the last own turn
+  $('undoAll').onclick = () => goTo(idx, true);       // undo them all, quickly
   function play(){                             // space: play to the end (again from the start if there)
     if (playing){ stopPlay(); return; }
     if (idx >= current.toks.length) loadCase(current);
