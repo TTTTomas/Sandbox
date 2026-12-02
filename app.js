@@ -733,7 +733,7 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
     }
     const mseg = $('methodSeg'), ids = methodsOf(P.name);
     mseg.innerHTML = '';
-    mseg.hidden = ids.length < 2;
+    mseg.hidden = !ids.length;   // shown even for one method, so it is named (3x3: F2L)
     for (const id of ids){
       const b = document.createElement('button');
       b.textContent = methodLabel(window.PUZZLES[id]);
