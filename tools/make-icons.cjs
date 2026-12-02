@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 /* Makes the app icons in assets/ (home screen, manifest, favicon): the logo
-   from the white centre (assets/logo.svg) on white, like the sticker.
+   from the white centre (assets/logo.svg), turned light on a near-black
+   background. iOS darkens home screen web app icons itself in its dark
+   icon mode (a web page can't give a dark variant); a dark icon stays
+   readable there and in the normal mode.
 
    Usage: node tools/make-icons.cjs
    Needs Playwright with Chromium. */
@@ -8,10 +11,11 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 const A = path.join(__dirname, '..', 'assets');
-const BG = '#f5f5f5';                    // the white sticker colour (cube3.js COLORS.W)
+const BG = '#15181d', INK = '#f2f3f5';   // background: the logo's own dark ink; the 20 in near-white
 
 (async () => {
-  const svg = 'data:image/svg+xml;base64,' + fs.readFileSync(path.join(A, 'logo.svg')).toString('base64');
+  const logo = fs.readFileSync(path.join(A, 'logo.svg'), 'utf8').replace(/fill="#15181D"/i, `fill="${INK}"`);
+  const svg = 'data:image/svg+xml;base64,' + Buffer.from(logo).toString('base64');
   const b = await chromium.launch();
   for (const [name, sz] of [['icon-512', 512], ['icon-192', 192], ['icon-180', 180], ['favicon-32', 32]]){
     const pad = sz <= 32 ? 0.06 : 0.14;    // the small favicon uses nearly all of its pixels
