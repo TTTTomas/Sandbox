@@ -365,7 +365,7 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
     await new Promise(r => setTimeout(r, 300));
     if (current === c) await goTo(target);        // then play the right move
   }
-  function restartStep(){ loadCase(current); }
+  function restartStep(){ loadCase(current); if (!atView()) setView(viewIdx); }   // also back to the usual view
 
   /* A flawless attempt (every move turned, no detour, hint or reveal) ticks
      "Knew it" itself, with glitter falling from the button, then moves on. */
