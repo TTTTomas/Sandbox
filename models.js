@@ -126,10 +126,13 @@ function makeLogo(P){
        logo is upright (baseUp); replay the algorithm backwards to the current
        move (idx), turning the logo's direction whenever its piece turns.
        moved(tok, key) -> { axis, angle } if that turn moves the piece at key. */
-    upNow(state, cs, idx, baseUp, moved){
+    upNow(state, cs, idx, baseUp, moved, free = []){
       const toks = cs && cs.toks;
       if (!toks || idx == null) return baseUp(this.find(state));
-      let s = state;
+      // own turns (free) lead away from the algorithm: undo them first
+      let s0 = state;
+      for (let i = free.length - 1; i >= 0; i--) s0 = P.applyToken(s0, P.invertTok(free[i]));
+      let s = s0;
       for (let i = idx; i < toks.length; i++) s = P.applyToken(s, toks[i]);
       let at = this.find(s);
       if (!at) return baseUp(this.find(state));
@@ -138,7 +141,13 @@ function makeLogo(P){
         const inv = P.invertTok(toks[i]), t = moved(inv, at.key);
         if (t) up.applyAxisAngle(t.axis, t.angle);
         s = P.applyToken(s, inv); at = this.find(s);
-        if (!at) break;
+        if (!at) return baseUp(this.find(state));
+      }
+      for (const tok of free){                     // then the own turns again
+        const t = moved(tok, at.key);
+        if (t) up.applyAxisAngle(t.axis, t.angle);
+        s = P.applyToken(s, tok); at = this.find(s);
+        if (!at) return baseUp(this.find(state));
       }
       return up;
     },
@@ -156,6 +165,24 @@ export function buildModel(P, cssVar, design = 'stickers'){
        // a 2x2 is the corners of a 3x3 pushed together: half the spacing, drawn larger
        : m === 'cube2' ? cube3Model(P, cssVar, stickerless, { spacing: 0.5, size: 1.45, logo: 0.61 })
        : cube3Model(P, cssVar, stickerless);
+}
+
+/* The piece and face under a ray (for turning a side by dragging it):
+   { pos: grid position, n: the face's outward direction, point }, in the
+   turning group's coordinates, or null. The face is the piece's outer side the
+   point lies furthest out on. */
+function pickPiece(ray, group, pieces, outerDirs){
+  for (const h of ray.intersectObjects(group.children, true)){
+    let o = h.object;
+    while (o && o.parent !== group) o = o.parent;
+    const c = pieces.find(q => q.obj === o);
+    if (!c) continue;
+    const point = group.worldToLocal(h.point.clone()), off = point.clone().sub(o.position);
+    let best = null, bd = -Infinity;
+    for (const d of outerDirs(c.pos)){ const x = off.dot(new THREE.Vector3(...DIRS[d])); if (x > bd){ bd = x; best = d; } }
+    return best && { pos: c.pos, n: new THREE.Vector3(...DIRS[best]), point };
+  }
+  return null;
 }
 
 const DIRS = { '+x':[1,0,0], '-x':[-1,0,0], '+y':[0,1,0], '-y':[0,-1,0], '+z':[0,0,1], '-z':[0,0,-1] };
@@ -216,22 +243,22 @@ function cube3Model(P, cssVar, stickerless, { spacing = 1, size = 1, logo: logoS
     const t = model.turn(tok), c = pieces.find(q => q.key === key);
     return c && t.pieces.includes(c.obj) ? t : null;
   };
-  function placeLogo(state, cs, idx){
+  function placeLogo(state, cs, idx, free){
     const at = logo.find(state);
     if (!at){ logo.hide(); return; }
     const c = pieces.find(q => q.key === at.key), n = DIRVEC[at.face];
-    const up = logo.upNow(state, cs, idx, baseUp, moved);
+    const up = logo.upNow(state, cs, idx, baseUp, moved, free);
     logo.place(c.obj, n.clone().multiplyScalar(OUT), n, up, LOGO_SIZE, isTracked(state[at.key]));
   }
 
-  let last = null, lastCase = null, lastIdx = null;
+  let last = null, lastCase = null, lastIdx = null, lastFree = [];
   const TURN = { R:['x',-90], L:['x',90], U:['y',-90], D:['y',90], F:['z',-90], B:['z',90],
                  x:['x',-90], y:['y',-90], z:['z',-90] };
   const AXES = { x:new THREE.Vector3(1,0,0), y:new THREE.Vector3(0,1,0), z:new THREE.Vector3(0,0,1) };
   const model = {
     group, root,
-    render(state, cs, idx){
-      last = state; lastCase = cs; lastIdx = idx;
+    render(state, cs, idx, free = []){
+      last = state; lastCase = cs; lastIdx = idx; lastFree = free;
       const dim = stickerless ? SL_DIM : cssVar('--dim-piece');
       for (const c of pieces){
         const f = state[c.key], shown = isTracked(f);
@@ -239,11 +266,11 @@ function cube3Model(P, cssVar, stickerless, { spacing = 1, size = 1, logo: logoS
         if (c.paint) c.paint(owner => col(owner ? colourOf(owner) : SL_CORE));
         else for (const d in c.faces) c.faces[d].color.set(colourOf(d));
       }
-      if (logo) placeLogo(state, cs, idx);
+      if (logo) placeLogo(state, cs, idx, free);
     },
     setTheme(){
       if (!stickerless) bodyMat.color.set(cssVar('--cube-core') || '#0a0c10');
-      if (last) this.render(last, lastCase, lastIdx);
+      if (last) this.render(last, lastCase, lastIdx, lastFree);
     },
     turn(tok){
       let [axis, ang] = TURN[tok[0]];
@@ -253,23 +280,7 @@ function cube3Model(P, cssVar, stickerless, { spacing = 1, size = 1, logo: logoS
     settle(objs){
       for (const c of pieces) if (objs.includes(c.obj)){ c.obj.position.set(...home(c.pos)); c.obj.rotation.set(0,0,0); }
     },
-    // The piece and face under a ray (for turning a side by dragging it):
-    // { pos: grid position, n: the face's outward direction, point } in the
-    // turning group's coordinates, or null.
-    pick(ray){
-      for (const h of ray.intersectObjects(group.children, true)){
-        let o = h.object;
-        while (o && o.parent !== group) o = o.parent;
-        const c = pieces.find(q => q.obj === o);
-        if (!c) continue;
-        const point = group.worldToLocal(h.point.clone());
-        const off = point.clone().sub(new THREE.Vector3(...home(c.pos)));
-        let best = null, bd = -Infinity;
-        for (const d of outerDirs(c.pos)){ const x = off.dot(DIRVEC[d]); if (x > bd){ bd = x; best = d; } }
-        return best && { pos: c.pos, n: DIRVEC[best].clone(), point };
-      }
-      return null;
-    },
+    pick: ray => pickPiece(ray, group, pieces, outerDirs),
   };
   return model;
 }
@@ -493,20 +504,20 @@ function polytopeModel(P, cssVar, stickerless, spec){
     const t = turnSpec(tok);
     return { axis: V3(t.axis).normalize(), angle: rad(t.deg) };
   };
-  function placeLogo(state, cs, idx){
+  function placeLogo(state, cs, idx, free){
     const at = logo.find(state);
     if (!at){ logo.hide(); return; }
     const piece = pieces.find(q => q.key === at.key), spot = piece && piece.logoAt[at.face];
     if (!spot){ logo.hide(); return; }
-    const up = logo.upNow(state, cs, idx, baseUp, moved);
+    const up = logo.upNow(state, cs, idx, baseUp, moved, free);
     logo.place(piece.obj, spot.c, spot.n, up, spot.size, !(spec.dimmable && spec.dimmable(piece.pos, cs)));
   }
 
-  let last = null, lastCase = null, lastIdx = null;
+  let last = null, lastCase = null, lastIdx = null, lastFree = [];
   return {
     group: inner, root: group,
-    render(state, cs, idx){
-      last = state; lastCase = cs; lastIdx = idx;
+    render(state, cs, idx, free = []){
+      last = state; lastCase = cs; lastIdx = idx; lastFree = free;
       const dim = stickerless ? SL_DIM : cssVar('--dim-piece');
       for (const c of pieces){
         const grey = spec.dimmable && spec.dimmable(c.pos, cs);
@@ -514,11 +525,11 @@ function polytopeModel(P, cssVar, stickerless, spec){
         if (c.paint) c.paint(owner => col(owner ? colourOf(owner) : SL_CORE));
         else for (const d in c.faces) c.faces[d].color.set(colourOf(d));
       }
-      if (logo) placeLogo(state, cs, idx);
+      if (logo) placeLogo(state, cs, idx, free);
     },
     setTheme(){
       if (!stickerless) bodyMat.color.set(cssVar('--cube-core') || '#0a0c10');
-      if (last) this.render(last, lastCase, lastIdx);
+      if (last) this.render(last, lastCase, lastIdx, lastFree);
     },
     // the engine's turn definitions drive the animation
     turn(tok){
@@ -529,6 +540,7 @@ function polytopeModel(P, cssVar, stickerless, spec){
     settle(objs){
       for (const c of pieces) if (objs.includes(c.obj)){ c.obj.position.set(0,0,0); c.obj.quaternion.identity(); }
     },
+    pick: ray => pickPiece(ray, inner, pieces, P.outerDirs),
   };
 }
 

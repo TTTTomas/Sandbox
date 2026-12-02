@@ -7,7 +7,7 @@
      CASES: [{ num, group, alg, toks, desc }]
    Its 3D model lives in models.js (buildModel). */
 import * as THREE from 'three';
-import { buildModel, DESIGNS } from './models.js?v=44';   // bump with app.js
+import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
 
 (function () {
   "use strict";
@@ -48,6 +48,7 @@ import { buildModel, DESIGNS } from './models.js?v=44';   // bump with app.js
 
   const root = new THREE.Group();          // whole puzzle; rotated by the view
   scene.add(root);
+  const grip = new THREE.Group();          // a passing turn of the whole puzzle in the hand (see regrip)
   let model = null;
 
   let frameQueued = false;
@@ -56,7 +57,7 @@ import { buildModel, DESIGNS } from './models.js?v=44';   // bump with app.js
     frameQueued = true;
     requestAnimationFrame(() => { frameQueued = false; renderer.render(scene, camera); });
   }
-  function render(st){ model.render(st, current, freeMoves.length ? null : idx); draw(); }
+  function render(st){ model.render(st, current, idx, freeMoves); draw(); }
   window.addEventListener('puzzle-texture', draw);     // the logo texture has loaded
   function refreshCubeTheme(){ if (model){ model.setTheme(); draw(); } }
 
@@ -122,7 +123,7 @@ import { buildModel, DESIGNS } from './models.js?v=44';   // bump with app.js
   const stageEl = sceneEl.parentElement;
   let drag = null;
   const ray = new THREE.Raycaster();
-  const canTurn = () => P.sideTurns && model && model.pick && mode === 'learn' && current && !busy && !playing;
+  const canTurn = () => P.sideTurns && P.dragTurns && model && model.pick && mode === 'learn' && current && !busy && !playing;
   function pickAt(x, y){
     const r = renderer.domElement.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2((x - r.left) / r.width * 2 - 1, -((y - r.top) / r.height) * 2 + 1), camera);
@@ -151,11 +152,11 @@ import { buildModel, DESIGNS } from './models.js?v=44';   // bump with app.js
     } else if (drag.kind === 'turn'){
       if (!drag.turn){
         if (Math.hypot(dx, dy) < 10) return;      // wait until the direction is clear
-        if (busy){ drag.kind = 'none'; return; }
-        drag.turn = startTurn(drag.hit, dx, dy);
+        drag.turn = !busy && startTurn(drag.hit, dx, dy);
+        if (!drag.turn){ drag.kind = 'none'; return; }
       }
       const T = drag.turn;
-      T.angle = (dx * T.sx + dy * T.sy) / T.px90 * (Math.PI / 2) * T.sgn;
+      T.angle = (dx * T.sx + dy * T.sy) / T.pxPerRad;
       T.pivot.quaternion.setFromAxisAngle(T.axis, T.angle);
       draw();
     }
@@ -199,41 +200,44 @@ import { buildModel, DESIGNS } from './models.js?v=44';   // bump with app.js
   }
 
   /* ---------- Turning a side by dragging it ----------
-     The turn is chosen once the finger has moved a little: of the two directions
-     along the face that was touched, the one closest to the drag. Its layer then
-     follows the finger and snaps to the nearest quarter turn on release. */
-  const AX = [new THREE.Vector3(1,0,0), new THREE.Vector3(0,1,0), new THREE.Vector3(0,0,1)];
-  const LETTERS = [['L','R'], ['D','U'], ['B','F']];
-  const CLOCKWISE_NEG = { R:1, U:1, F:1 };      // R, U, F turn -90° about their axis; L, D, B +90°
+     The puzzle lists the turns the touched piece takes part in (P.dragTurns:
+     an axis, the angle of one step, part: a turn that moves the dragged part,
+     and tok(q): the turn's name after q steps,
+     { tok, regrip }). Once the finger
+     has moved a little, the turn whose motion at the touched spot, on screen,
+     best matches the drag is chosen; turns about the touched face's own axis
+     are left out (that would be a twist on the spot). The layer then follows
+     the finger and snaps to the nearest step on release. */
   function toScreen(local){
     const v = model.group.localToWorld(local.clone()).project(camera), r = renderer.domElement.getBoundingClientRect();
     return [(v.x + 1) / 2 * r.width, (1 - v.y) / 2 * r.height];
   }
   function startTurn(hit, dx, dy){
-    busy = true; updateProgress();
-    const p0 = toScreen(hit.point);
+    const p0 = toScreen(hit.point), len = Math.hypot(dx, dy);
     let best = null;
-    for (const t of AX){
-      if (Math.abs(t.dot(hit.n)) > 0.5) continue;
-      const p1 = toScreen(hit.point.clone().addScaledVector(t, 0.6));
-      const sx = p1[0] - p0[0], sy = p1[1] - p0[1], L = Math.hypot(sx, sy) || 1e-6;
-      const score = Math.abs(dx * sx + dy * sy) / L;
-      if (!best || score > best.score) best = { t, sx: sx / L, sy: sy / L, L, score };
+    for (const c of P.dragTurns(hit.pos)){
+      const axis = new THREE.Vector3(...c.axis).normalize();
+      if (Math.abs(axis.dot(hit.n)) > 0.9) continue;
+      const vel = new THREE.Vector3().crossVectors(axis, hit.point);      // motion of the spot per radian,
+      vel.addScaledVector(hit.n, -vel.dot(hit.n));                         // along the touched face
+      const p1 = toScreen(hit.point.clone().addScaledVector(vel, 0.1));
+      const sx = (p1[0] - p0[0]) / 0.1, sy = (p1[1] - p0[1]) / 0.1, L = Math.hypot(sx, sy);
+      if (L < 1) continue;
+      const fit = Math.abs(dx * sx + dy * sy) / (L * len);
+      if (!best || fit > best.fit) best = { c, axis, sx: sx / L, sy: sy / L, L, fit };
     }
-    // dragging the touched face along +t turns its layer about k = n × t
-    const k = new THREE.Vector3().crossVectors(hit.n, best.t);
-    const i = [0, 1, 2].find(j => Math.abs(k.getComponent(j)) > 0.5);
-    const letter = LETTERS[i][hit.pos[i] > 0 ? 1 : 0];
-    const { pieces } = model.turn(letter);
+    if (!best) return null;
+    busy = true; updateProgress();
+    const { pieces } = model.turn(best.c.part);     // the dragged part
     const pivot = new THREE.Group();
     model.group.add(pivot);
     pieces.forEach(o => pivot.add(o));
-    return { axis: AX[i], sgn: Math.sign(k.getComponent(i)), sx: best.sx, sy: best.sy,
-             px90: Math.max(40, best.L * 2), letter, pieces, pivot, angle: 0 };
+    // the layer keeps up with the finger (a touch faster than the spot itself)
+    return { ...best, pxPerRad: best.L / 1.15, pieces, pivot, angle: 0 };
   }
   function finishTurn(T, cancel){
-    const Q = Math.PI / 2, q = cancel ? 0 : Math.round(T.angle / Q);
-    const from = T.angle, to = q * Q, dur = 70 + Math.min(1, Math.abs(to - from) / Q) * 160, t0 = performance.now();
+    const step = T.c.step, q = cancel ? 0 : Math.round(T.angle / step);
+    const from = T.angle, to = q * step, dur = 70 + Math.min(1, Math.abs(to - from) / step) * 160, t0 = performance.now();
     const frame = now => {
       const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
       T.pivot.quaternion.setFromAxisAngle(T.axis, from + (to - from) * e);
@@ -242,18 +246,36 @@ import { buildModel, DESIGNS } from './models.js?v=44';   // bump with app.js
       T.pieces.forEach(o => model.group.add(o));
       model.settle(T.pieces);
       model.group.remove(T.pivot);
-      const n = (((T.letter in CLOCKWISE_NEG ? -q : q) % 4) + 4) % 4;
-      if (n) freeTurn(T.letter + ['', '', '2', "'"][n]); else render(state);
+      const r = T.c.tok(q);
+      if (!r){ render(state); endBusy(); return; }
+      if (r.regrip) grip.quaternion.setFromAxisAngle(T.axis, to);
+      freeTurn(r.tok);
+      if (r.regrip) regrip(); else endBusy();
+    };
+    requestAnimationFrame(frame);
+  }
+  /* The notation keeps one part of the puzzle still (the Skewb's fixed corner,
+     the 2x2's L side when its algorithms use only R). A turn of the other part
+     is the same as the named turn of the part that is meant to move, plus a
+     turn of the whole puzzle. The puzzle plug-in then names that turn (regrip),
+     the engine state gets it, and grip briefly holds the whole-puzzle turn, so
+     nothing jumps; then the puzzle turns back to its usual hold. */
+  function regrip(){
+    const from = grip.quaternion.clone(), id = new THREE.Quaternion(), t0 = performance.now();
+    const frame = now => {
+      const k = Math.min(1, (now - t0) / 420), e = k < .5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2) / 2;
+      grip.quaternion.slerpQuaternions(from, id, e);
+      renderer.render(scene, camera);
+      if (k < 1){ requestAnimationFrame(frame); return; }
       endBusy();
     };
     requestAnimationFrame(frame);
   }
 
   // Own turns. While they lead away from the algorithm they are kept in
-  // freeMoves (merged per side, so R then R' cancels): back undoes them, and a
+  // freeMoves (turns of the same side merged, so R then R' cancels): back undoes them, and a
   // move chip first undoes them, then plays. Turning back onto any position of
   // the algorithm (doing its next move, say) puts the trainer at that position.
-  const qTurns = t => t.endsWith('2') ? 2 : t.endsWith("'") ? 3 : 1;
   const sameState = (a, b) => Object.keys(a).every(k => b[k] && Object.keys(a[k]).every(d => a[k][d] === b[k][d]));
   let algCache = null;
   function algStates(){
@@ -266,12 +288,9 @@ import { buildModel, DESIGNS } from './models.js?v=44';   // bump with app.js
   }
   function freeTurn(tok){
     state = P.applyToken(state, tok);
-    const last = freeMoves[freeMoves.length - 1];
-    if (last && last[0] === tok[0]){
-      freeMoves.pop();
-      const n = (qTurns(last) + qTurns(tok)) % 4;
-      if (n) freeMoves.push(tok[0] + ['', '', '2', "'"][n]);
-    } else freeMoves.push(tok);
+    const last = freeMoves[freeMoves.length - 1], merged = last && P.mergeTurns(last, tok);
+    if (merged){ freeMoves.pop(); freeMoves.push(...merged); }
+    else freeMoves.push(tok);
     let at = -1;
     algStates().forEach((s, k) => { if (sameState(s, state) && (at < 0 || Math.abs(k - idx) < Math.abs(at - idx))) at = k; });
     if (at >= 0){ idx = at; freeMoves = []; }
@@ -444,9 +463,10 @@ import { buildModel, DESIGNS } from './models.js?v=44';   // bump with app.js
       else { s.title = 'Play to here'; s.onclick = () => goTo(i + 1); }
       line.appendChild(s);
     });
-    // own turns away from the algorithm: a pill on the cube (keeps the card's height); tap undoes them
+    // own turns away from the algorithm: a pill on the cube in the back button's place
+    // (keeps the card's height); a tap undoes the last one, as back does
     const fm = $('freeMoves'), list = freeMoves.map(t => mirror ? mirrorTok(t) : t);
-    fm.hidden = !free;
+    fm.hidden = !free; $('back').hidden = free;
     if (free) fm.innerHTML = '<i class="ph ph-arrow-u-up-left"></i>' + (list.length > 5 ? '… ' : '') + list.slice(-5).join(' ');
     if (mode !== 'learn') updateModeUi();
   }
@@ -505,7 +525,7 @@ import { buildModel, DESIGNS } from './models.js?v=44';   // bump with app.js
     playing = false; if (current) updateProgress();
   }
   const reset = () => goTo(0, true);           // rewind quickly to the start position
-  $('freeMoves').onclick = () => goTo(idx, true);   // undo own turns, back to where they started
+  $('freeMoves').onclick = () => stepBack();   // undo the last own turn
   function play(){                             // space: play to the end (again from the start if there)
     if (playing){ stopPlay(); return; }
     if (idx >= current.toks.length) loadCase(current);
@@ -613,9 +633,10 @@ import { buildModel, DESIGNS } from './models.js?v=44';   // bump with app.js
   let design = DESIGNS.some(d => d.id === store.get('trainer-design')) ? store.get('trainer-design') : 'stickers';
   // redraw: only when the state belongs to this puzzle (design change, not a puzzle switch)
   function rebuildModel(redraw = false){
-    if (model) root.remove(model.root || model.group);
+    if (model) grip.remove(model.root || model.group);
     model = buildModel(P, cssVar, design);
-    root.add(model.root || model.group);
+    root.add(grip); grip.quaternion.identity();
+    grip.add(model.root || model.group);
     model.setTheme();
     if (redraw && state) render(state);
   }

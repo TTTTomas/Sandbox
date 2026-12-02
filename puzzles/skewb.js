@@ -62,6 +62,13 @@
     'L↓': { axis:[-1,1,1], deg:-120 }, 'L↑': { axis:[-1,1,1], deg: 120 },
     'turn→': { axis:[0,1,0], deg: 90, whole:true }, 'turn←': { axis:[0,1,0], deg:-90, whole:true },
   });
+  // Any of the 8 corners, for turning by drag: [UFR] is 120° clockwise looking
+  // at the up-front-right corner, [UFR]' back. Used for turns no other name covers.
+  const CORNER_NAME = c => (c[1] > 0 ? 'U' : 'D') + (c[2] > 0 ? 'F' : 'B') + (c[0] > 0 ? 'R' : 'L');
+  for (const c of CORNERS){
+    const n = '[' + CORNER_NAME(c) + ']';
+    TOKENS[n] = { axis:c, deg:-120 }; TOKENS[n + "'"] = { axis:c, deg:120 };
+  }
   const INVERSE = { 'R↓':'R↑', 'R↑':'R↓', 'L↓':'L↑', 'L↑':'L↓', 'turn→':'turn←', 'turn←':'turn→' };
   const ROT = {};
   for (const t in TOKENS) ROT[t] = rotMatrix(TOKENS[t].axis, TOKENS[t].deg);
@@ -92,7 +99,41 @@
     return ns;
   }
   const parseAlg = s => s.trim().split(/\s+/).filter(Boolean);
-  const invertTok = t => INVERSE[t] || (t.endsWith("'") ? t[0] : t + "'");
+  const invertTok = t => INVERSE[t] || (t.endsWith("'") ? t.slice(0, -1) : t + "'");
+
+  /* Turning by drag (app.js). A piece takes part in the turns of the 4 corners
+     on its side of each cut. tok(q): q steps of +120° (right-handed) about the
+     corner, named as the method's own algorithms name it where they can:
+     { tok, regrip }. A corner the method never turns, whose opposite part it does
+     turn (the fixed corner's side in WCA notation), is named as that opposite
+     part turned back plus a turn of the whole puzzle (regrip). */
+  const sameTurn = (t, c, deg) => { const s = TOKENS[t]; return s && !s.whole && vkey(s.axis) === vkey(c) && (s.deg - deg) % 360 === 0; };
+  const prefCache = new WeakMap();
+  const preferred = P => { if (!prefCache.has(P.CASES)) prefCache.set(P.CASES, [...new Set(P.CASES.flatMap(c => c.toks))]); return prefCache.get(P.CASES); };
+  const nameTurn = (P, c, deg) => preferred(P).find(t => sameTurn(t, c, deg))
+                               || Object.keys(TOKENS).find(t => t[0] === '[' && sameTurn(t, c, deg));
+  function dragTurns(pos){
+    const pref = preferred(this);
+    return CORNERS.filter(c => dot(c, pos) > 0).map(c => {
+      const o = c.map(v => -v);
+      return { axis:c, step: 2 * Math.PI / 3, part: nameTurn(this, c, 120), tok: q => {
+        const m = ((q % 3) + 3) % 3;
+        if (!m) return null;
+        const deg = m === 1 ? 120 : -120, t = nameTurn(this, c, deg);
+        if (pref.includes(t)) return { tok: t, regrip: false };
+        // the opposite part turned back (the same rotation about -c), plus the whole puzzle
+        const alt = nameTurn(this, o, deg);
+        return pref.includes(alt) ? { tok: alt, regrip: true } : { tok: t, regrip: false };
+      } };
+    });
+  }
+  // two turns of the same corner as one; null if different corners
+  function mergeTurns(a, b){
+    const A = TOKENS[a], B = TOKENS[b];
+    if (!A || !B || A.whole || B.whole || vkey(A.axis) !== vkey(B.axis)) return null;
+    const d = (((A.deg + B.deg) % 360) + 360) % 360;
+    return d ? [nameTurn(this, A.axis, d === 120 ? 120 : -120)] : [];
+  }
   const invertAlg = toks => toks.slice().reverse().map(invertTok);
 
   const SOLVED = solvedState();
@@ -311,6 +352,7 @@
     model: 'skewb',
     COLORS, HOMES, outerDirs, isCorner, AXIS, moves, turns, turnSpec, vkey, sameFaces,
     solvedState, applyToken, parseAlg, invertTok, invertAlg,
+    sideTurns: true, dragTurns, mergeTurns,   // a side can be turned by dragging it (Learn mode, for now)
     isSolved, isSolvedAnyHold, isFirstLayerSolved, caseSig, turnWholeY, CASES,
     LOGO: { colours:'W', face:'W' },   // the logo: on the white centre
   };
