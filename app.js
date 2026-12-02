@@ -844,10 +844,10 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
 
   /* ---------- Theme ---------- */
   /* ---------- Accent colour: a cube colour, or a muted one (CSS: [data-accent]) ---------- */
-  const ACCENT_KEY = 'trainer-accent';
+  const ACCENT_KEY = 'trainer-accent', DEFAULT_ACCENT = 'blue-muted';   // default: light blue (also in index.html)
   function applyAccent(){
-    let a = store.get(ACCENT_KEY) || 'green';
-    if (!document.querySelector(`.swatches [data-accent="${a}"]`)) a = 'green';
+    let a = store.get(ACCENT_KEY) || DEFAULT_ACCENT;
+    if (!document.querySelector(`.swatches [data-accent="${a}"]`)) a = DEFAULT_ACCENT;
     document.documentElement.dataset.accent = a;
     document.querySelectorAll('.swatches [data-accent]').forEach(b => {
       b.classList.toggle('on', b.dataset.accent === a);
@@ -883,11 +883,11 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
   $('lightsOff').onclick = () => { store.set(LIGHTS_KEY, ''); applyLights(); };
   applyLights();
 
-  const THEME_KEY = 'f2l-theme';
+  const THEME_KEY = 'f2l-theme', DEFAULT_THEME = 'dark';             // default: dark (also in index.html)
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
   const resolveTheme = pref => pref === 'system' ? (mq.matches ? 'dark' : 'light') : pref;
   function applyTheme(){
-    const pref = store.get(THEME_KEY) || 'system';
+    const pref = store.get(THEME_KEY) || DEFAULT_THEME;
     document.documentElement.dataset.theme = resolveTheme(pref);
     document.querySelectorAll('#themeSeg button').forEach(b =>
       b.classList.toggle('on', b.dataset.themeChoice === pref));
@@ -898,7 +898,7 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
   document.querySelectorAll('#themeSeg button').forEach(b =>
     b.onclick = () => { store.set(THEME_KEY, b.dataset.themeChoice); applyTheme(); });
   mq.addEventListener('change', () => {
-    if ((store.get(THEME_KEY) || 'system') === 'system') applyTheme();
+    if ((store.get(THEME_KEY) || DEFAULT_THEME) === 'system') applyTheme();
   });
   applyTheme();
 
