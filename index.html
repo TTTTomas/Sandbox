@@ -15,7 +15,7 @@
 <title>Cube Trainer</title>
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
-<link rel="stylesheet" href="styles.css?v=51">
+<link rel="stylesheet" href="styles.css?v=52">
 </head>
 <body>
 
@@ -126,6 +126,10 @@
       <button id="againBtn"><i class="ph ph-arrow-u-up-left"></i> Again</button>
       <button id="knewBtn" class="strong"><i class="ph ph-check"></i> Knew it</button>
     </div>
+    <div class="btnrow" id="failRow" hidden>
+      <span class="failmsg"><i class="ph ph-x-circle"></i> Missed a move</span>
+      <button id="restartBtn" class="strong"><i class="ph ph-arrow-counter-clockwise"></i> Restart</button>
+    </div>
     <div class="drillstat" id="drillStat" hidden></div>
   </div>
 
@@ -145,6 +149,6 @@
 <script src="puzzles/skewb.js?v=42"></script>
 <script src="puzzles/skewb-beginner.js?v=24"></script>
 <script src="puzzles/pyraminx.js?v=40"></script>
-<script type="module" src="app.js?v=52"></script>
+<script type="module" src="app.js?v=53"></script>
 </body>
 </html>

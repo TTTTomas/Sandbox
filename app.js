@@ -123,7 +123,8 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
   const stageEl = sceneEl.parentElement;
   let drag = null;
   const ray = new THREE.Raycaster();
-  const canTurn = () => P.sideTurns && P.dragTurns && model && model.pick && mode === 'learn' && current && !busy && !playing;
+  const canTurn = () => P.sideTurns && P.dragTurns && model && model.pick && current && !busy && !playing
+                    && (mode === 'learn' || !failed);
   function pickAt(x, y){
     const r = renderer.domElement.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2((x - r.left) / r.width * 2 - 1, -((y - r.top) / r.height) * 2 + 1), camera);
@@ -293,10 +294,46 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
     else freeMoves.push(tok);
     let at = -1;
     algStates().forEach((s, k) => { if (sameState(s, state) && (at < 0 || Math.abs(k - idx) < Math.abs(at - idx))) at = k; });
+    const before = idx;
     if (at >= 0){ idx = at; freeMoves = []; }
-    render(state); renderAlgline();
+    if (mode === 'practice'){
+      if (at > before){                            // correct: light up the moves done
+        detour = 0; shown = Math.max(shown, at);
+        for (let i = before; i < at; i++) gotFlash.add(i);
+      } else detour++;
+    }
+    render(state); renderAlgline(); updateModeUi();
     if (!freeMoves.length) syncUrl();
+    checkDetour();
   }
+
+  /* ---------- Practice by turning ----------
+     A turn that is not the next move is a detour (the next chip turns red; a
+     turn of the right side the wrong amount, like U for U2, only pulses). A
+     detour may take at most DETOUR_MAX turns (undoing through the pill counts)
+     to get back to an equivalent of the right move. Past that the detour is
+     undone, the move is revealed and played, and the attempt is failed: the
+     case counts as not learned and has to be restarted. */
+  const DETOUR_MAX = 4;
+  let detour = 0, failed = false, missedAt = -1;
+  const gotFlash = new Set();                     // chips to light up on the next render
+  const inProgress = () => freeMoves.length === 1 && idx < current.toks.length && P.mergeTurns(freeMoves[0], current.toks[idx]) !== null;
+  function checkDetour(){
+    if (mode === 'practice' && !failed && freeMoves.length && detour >= DETOUR_MAX) setTimeout(failStep, 350);
+  }
+  async function failStep(){
+    if (failed || !freeMoves.length) return;
+    failed = true; missedAt = idx;
+    learned.delete(current.sig); saveSet('trainer-learned-' + P.id, learned); buildList();
+    const c = current, target = idx + 1;
+    updateModeUi();
+    await goTo(idx, true);                        // undo the detour, quickly
+    if (current !== c) return;
+    shown = Math.max(shown, target); renderAlgline();
+    await new Promise(r => setTimeout(r, 300));
+    if (current === c) await goTo(target);        // then play the right move
+  }
+  function restartStep(){ loadCase(current); }
 
   /* ---------- Trainer state ---------- */
   let current = null, state = null, idx = 0, busy = false, playing = false, freeMoves = [];
@@ -364,8 +401,9 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
     if (!current) return;
     updateCasePos();
     const all = revealedCount() >= current.toks.length;
-    $('revealRow').hidden = mode === 'learn' || all;
-    $('rateRow').hidden = mode !== 'practice' || !all;
+    $('revealRow').hidden = mode === 'learn' || all || failed;
+    $('rateRow').hidden = mode !== 'practice' || !all || failed;
+    $('failRow').hidden = mode !== 'practice' || !failed;
     const scope = P.CASES.filter(inScope), done = scope.filter(c => learned.has(c.sig)).length;
     $('drillStat').hidden = mode !== 'practice';
     $('drillStat').textContent = !drillPool().length
@@ -390,7 +428,7 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
   function loadCase(c, at = 0){
     stopPlay();
     if (busy){ pending = () => loadCase(c, at); return; }
-    current = c; freeMoves = [];
+    current = c; freeMoves = []; detour = 0; failed = false; missedAt = -1; gotFlash.clear();
     state = startState(c);
     idx = Math.max(0, Math.min(c.toks.length, at | 0));
     for (let i = 0; i < idx; i++) state = P.applyToken(state, c.toks[i]);
@@ -457,7 +495,9 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
     current.toks.forEach((t, i) => {
       const s = document.createElement('button');
       const hidden = i >= open;
-      s.className = 'mv' + (i < idx ? ' done' : '') + (i === idx && !free ? ' next' : '') + (hidden ? ' hidden' : '');
+      const off = i === idx && free && mode === 'practice';
+      s.className = 'mv' + (i < idx ? ' done' : '') + (i === idx && !free && !(failed && mode === 'practice') ? ' next' : '') + (hidden ? ' hidden' : '')
+                  + (off ? (inProgress() ? ' partial' : ' wrong') : '') + (gotFlash.has(i) ? ' got' : '') + (i === missedAt ? ' missed' : '');
       s.textContent = hidden ? '?' : (mirror ? mirrorTok(t) : t);
       if (hidden) s.disabled = true;
       else { s.title = 'Play to here'; s.onclick = () => goTo(i + 1); }
@@ -467,7 +507,15 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
     // (keeps the card's height); its moves undo the last one, as back does, its icon all of them
     const fm = $('freeMoves'), list = freeMoves.map(t => mirror ? mirrorTok(t) : t);
     fm.hidden = !free; $('back').hidden = free;
-    if (free) $('undoOne').textContent = (list.length > 5 ? '… ' : '') + list.slice(-5).join(' ');
+    if (free){
+      $('undoOne').textContent = (list.length > 5 ? '… ' : '') + list.slice(-5).join(' ');
+      if (mode === 'practice' && !failed){       // turns left on this detour
+        const left = document.createElement('span');
+        left.className = 'left'; left.textContent = Math.max(0, DETOUR_MAX - detour) + ' left';
+        $('undoOne').appendChild(left);
+      }
+    }
+    gotFlash.clear();
     if (mode !== 'learn') updateModeUi();
   }
   function hint(){ if (mode !== 'learn'){ shown = Math.min(current.toks.length, revealedCount() + 1); renderAlgline(); } }
@@ -525,8 +573,17 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
     playing = false; if (current) updateProgress();
   }
   const reset = () => goTo(0, true);           // rewind quickly to the start position
-  $('undoOne').onclick = () => stepBack();            // undo the last own turn
-  $('undoAll').onclick = () => goTo(idx, true);       // undo them all, quickly
+  // undoing is turning too: in practice it counts toward the detour
+  $('undoOne').onclick = async () => {
+    if (busy || !freeMoves.length) return;
+    if (mode === 'practice') detour++;
+    await stepBack(); checkDetour();
+  };
+  $('undoAll').onclick = () => {
+    if (busy || !freeMoves.length) return;
+    if (mode === 'practice') detour += freeMoves.length;
+    goTo(idx, true);
+  };
   function play(){                             // space: play to the end (again from the start if there)
     if (playing){ stopPlay(); return; }
     if (idx >= current.toks.length) loadCase(current);
@@ -680,6 +737,7 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
   $('revealBtn').onclick = revealAll;
   $('knewBtn').onclick   = () => rate(true);
   $('againBtn').onclick  = () => rate(false);
+  $('restartBtn').onclick = restartStep;
   $('skipLearned').checked = skipLearned;
   $('skipLearned').onchange = e => {
     skipLearned = e.target.checked; store.set('trainer-skip-learned', String(skipLearned)); updateModeUi();
