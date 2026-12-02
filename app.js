@@ -300,22 +300,25 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
       if (at > before){                            // correct: light up the moves done
         detour = 0; shown = Math.max(shown, at);
         for (let i = before; i < at; i++) gotFlash.add(i);
-      } else detour++;
+      } else if (!inProgress()){ detour++; clean = false; }   // half of a double move is no detour
     }
     render(state); renderAlgline(); updateModeUi();
     if (!freeMoves.length) syncUrl();
     checkDetour();
+    if (mode === 'practice' && clean && !failed && idx === current.toks.length) celebrate();
   }
 
   /* ---------- Practice by turning ----------
      A turn that is not the next move is a detour (the next chip turns red; a
-     turn of the right side the wrong amount, like U for U2, only pulses). A
+     turn of the right side the wrong amount, like U for U2, only pulses and is
+     not counted). A
      detour may take at most DETOUR_MAX turns (undoing through the pill counts)
      to get back to an equivalent of the right move. Past that the detour is
      undone, the move is revealed and played, and the attempt is failed: the
      case counts as not learned and has to be restarted. */
   const DETOUR_MAX = 4;
   let detour = 0, failed = false, missedAt = -1;
+  let clean = true;                               // every move turned, none shown, played or missed
   const gotFlash = new Set();                     // chips to light up on the next render
   const inProgress = () => freeMoves.length === 1 && idx < current.toks.length && P.mergeTurns(freeMoves[0], current.toks[idx]) !== null;
   function checkDetour(){
@@ -334,6 +337,40 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
     if (current === c) await goTo(target);        // then play the right move
   }
   function restartStep(){ loadCase(current); }
+
+  /* A flawless attempt (every move turned, no detour, hint or reveal) ticks
+     "Knew it" itself, with glitter falling from the button, then moves on. */
+  let ceremony = 0;
+  function celebrate(){
+    const id = ++ceremony, c = current, btn = $('knewBtn');
+    setTimeout(() => {
+      if (id !== ceremony || current !== c || $('rateRow').hidden) return;
+      btn.classList.add('ticked');
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) glitter(btn);
+      setTimeout(() => { btn.classList.remove('ticked'); if (id === ceremony && current === c) rate(true); }, 1700);
+    }, 350);
+  }
+  function glitter(el){
+    const r = el.getBoundingClientRect(), css = getComputedStyle(document.documentElement);
+    const colours = [css.getPropertyValue('--accent').trim() || '#3fb26b', ...Object.values(P.COLORS || {})];
+    const layer = document.createElement('div');
+    layer.className = 'glitter';
+    document.body.appendChild(layer);
+    for (let i = 0; i < 34; i++){
+      const g = document.createElement('i'), size = 4 + Math.random() * 5;
+      g.style.cssText = `left:${r.left + Math.random() * r.width}px; top:${r.top + r.height * (0.2 + Math.random() * 0.6)}px;`
+        + `width:${size}px; height:${size * (Math.random() < .5 ? 1 : 0.45)}px; background:${colours[i % colours.length]}`;
+      layer.appendChild(g);
+      const dx = (Math.random() - 0.5) * 140, up = 25 + Math.random() * 50, fall = 90 + Math.random() * 130, rot = (Math.random() - 0.5) * 720;
+      g.animate([
+        { transform: 'translate(0,0) rotate(0) scale(.4)', opacity: 0 },
+        { transform: `translate(${dx * 0.4}px,${-up}px) rotate(${rot * 0.3}deg) scale(1)`, opacity: 1, offset: 0.2 },
+        { transform: `translate(${dx * 0.8}px,${fall * 0.6}px) rotate(${rot * 0.75}deg) scale(.95)`, opacity: 1, offset: 0.7 },
+        { transform: `translate(${dx}px,${fall}px) rotate(${rot}deg) scale(.8)`, opacity: 0 },
+      ], { duration: 1300 + Math.random() * 700, delay: Math.random() * 250, easing: 'cubic-bezier(.25,.6,.45,1)', fill: 'both' });
+    }
+    setTimeout(() => layer.remove(), 2400);
+  }
 
   /* ---------- Trainer state ---------- */
   let current = null, state = null, idx = 0, busy = false, playing = false, freeMoves = [];
@@ -428,7 +465,7 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
   function loadCase(c, at = 0){
     stopPlay();
     if (busy){ pending = () => loadCase(c, at); return; }
-    current = c; freeMoves = []; detour = 0; failed = false; missedAt = -1; gotFlash.clear();
+    current = c; freeMoves = []; detour = 0; failed = false; missedAt = -1; clean = true; gotFlash.clear();
     state = startState(c);
     idx = Math.max(0, Math.min(c.toks.length, at | 0));
     for (let i = 0; i < idx; i++) state = P.applyToken(state, c.toks[i]);
@@ -518,14 +555,15 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
     gotFlash.clear();
     if (mode !== 'learn') updateModeUi();
   }
-  function hint(){ if (mode !== 'learn'){ shown = Math.min(current.toks.length, revealedCount() + 1); renderAlgline(); } }
-  function revealAll(){ if (mode !== 'learn'){ shown = current.toks.length; renderAlgline(); } }
+  function hint(){ if (mode !== 'learn'){ clean = false; shown = Math.min(current.toks.length, revealedCount() + 1); renderAlgline(); } }
+  function revealAll(){ if (mode !== 'learn'){ clean = false; shown = current.toks.length; renderAlgline(); } }
   function updateProgress(){
     $('back').disabled = idx === 0 && !freeMoves.length && !playing;
     $('fwd').disabled  = (idx === current.toks.length || freeMoves.length > 0) && !playing;
   }
 
   async function stepForward(){
+    if (mode === 'practice' && idx < current.toks.length && !busy && !freeMoves.length) clean = false;   // played, not turned
     if (busy || freeMoves.length || idx >= current.toks.length) return false;
     busy = true; updateProgress();
     const tok = current.toks[idx];
@@ -735,8 +773,8 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
   $('diceBtn').onclick = () => slideCase(1, true);
   $('hintBtn').onclick   = hint;
   $('revealBtn').onclick = revealAll;
-  $('knewBtn').onclick   = () => rate(true);
-  $('againBtn').onclick  = () => rate(false);
+  $('knewBtn').onclick   = () => { ceremony++; rate(true); };
+  $('againBtn').onclick  = () => { ceremony++; rate(false); };
   $('restartBtn').onclick = restartStep;
   $('skipLearned').checked = skipLearned;
   $('skipLearned').onchange = e => {
@@ -820,11 +858,12 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
   // Learn: every case in list order. Practice: the cases in your selection
   // (included groups, minus learned ones if skipped), in list order. The dice
   // on the card picks a random case instead.
+  // Swiping goes through the cases in step order. In practice: every case of the
+  // included groups, learned or not (Again / Knew it skip the learned ones).
   function browseList(){
     if (mode === 'learn') return P.CASES;
-    const pool = drillPool();
-    if (current && !pool.includes(current)) return P.CASES.filter(c => c === current || pool.includes(c));
-    return pool.length ? pool : [current].filter(Boolean);
+    const l = P.CASES.filter(c => c === current || inScope(c));
+    return l.length ? l : P.CASES;
   }
   function updateCasePos(){
     const l = browseList(), i = l.indexOf(current);
