@@ -253,6 +253,7 @@ function cube3Model(P, cssVar, stickerless, { spacing = 1, size = 1, logo: logoS
 
   let last = null, lastCase = null, lastIdx = null, lastFree = [];
   const TURN = { R:['x',-90], L:['x',90], U:['y',-90], D:['y',90], F:['z',-90], B:['z',90],
+                 M:['x',90], E:['y',90], S:['z',-90],
                  x:['x',-90], y:['y',-90], z:['z',-90] };
   const AXES = { x:new THREE.Vector3(1,0,0), y:new THREE.Vector3(0,1,0), z:new THREE.Vector3(0,0,1) };
   const model = {

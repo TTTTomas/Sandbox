@@ -25,13 +25,16 @@
     F: v => [ v[1], -v[0],  v[2] ],
     B: v => [-v[1],  v[0],  v[2] ],
   };
-  // whole-cube rotations: x turns like R, y like U, z like F
+  // whole-cube rotations: x turns like R, y like U, z like F;
+  // middle layers: M turns like L, E like D, S like F
   ROT.x = ROT.R; ROT.y = ROT.U; ROT.z = ROT.F;
+  ROT.M = ROT.L; ROT.E = ROT.D; ROT.S = ROT.F;
   const LAYER = {
     R: p=>p[0]===1, L: p=>p[0]===-1,
     U: p=>p[1]===1, D: p=>p[1]===-1,
     F: p=>p[2]===1, B: p=>p[2]===-1,
     x: () => true, y: () => true, z: () => true,
+    M: p=>p[0]===0, E: p=>p[1]===0, S: p=>p[2]===0,
   };
 
   const HOMES = [];
@@ -79,6 +82,37 @@
   const parseAlg = s => s.trim().split(/\s+/).filter(Boolean);
   const invertTok = t => t.endsWith("'") ? t[0] : t.endsWith("2") ? t : t+"'";
   const invertAlg = toks => toks.slice().reverse().map(invertTok);
+
+  /* ---------- Turning a side by dragging it (app.js) ----------
+     The turns a piece takes part in, one per axis. tok(q) names q quarter
+     turns (+90° each, right-handed) about that axis: { tok, regrip }. R, U, F
+     turn -90° about their axis; L, D, B +90°. The algorithms never turn a
+     middle layer and keep the centres in place, so a middle layer turned by
+     hand is named as the two outer layers turned the other way, plus a turn of
+     the whole cube (regrip): the centres come back home. */
+  const LETTERS = [['L','R'], ['D','U'], ['B','F']], SLICE = ['M', 'E', 'S'], NEG = { R:1, U:1, F:1 }, QN = ['', '', '2', "'"];
+  const turnName = (letter, q) => { const n = (((letter in NEG ? -q : q) % 4) + 4) % 4; return n ? letter + QN[n] : null; };
+  const dragTurns = pos => [0, 1, 2].map(i => {
+    const axis = [0, 0, 0]; axis[i] = 1;
+    if (pos[i]){
+      const letter = LETTERS[i][pos[i] > 0 ? 1 : 0];
+      return { axis, step: Math.PI / 2, part: letter, tok: q => { const t = turnName(letter, q); return t && { tok: t, regrip: false }; } };
+    }
+    return { axis, step: Math.PI / 2, part: SLICE[i], tok: q => {
+      const a = turnName(LETTERS[i][1], -q), b = turnName(LETTERS[i][0], -q);
+      return a && { tok: [a, b], regrip: true };
+    } };
+  });
+  const qTurns = t => t.endsWith('2') ? 2 : t.endsWith("'") ? 3 : 1;
+  // two turns of the same side as one (R R' -> nothing, R R -> R2); null if different sides
+  const mergeTurns = (a, b) => {
+    if (a[0] !== b[0]) return null;
+    const n = (qTurns(a) + qTurns(b)) % 4;
+    return n ? [a[0] + QN[n]] : [];
+  };
+  // x, y, z: the whole cube (like R, U, F)
+  const wholeTurn = tok => 'xyz'.includes(tok[0]) ? { axis: [0,1,2].map(i => +(i === 'xyz'.indexOf(tok[0]))),
+                                                       deg: -90 * (tok.endsWith('2') ? 2 : tok.endsWith("'") ? -1 : 1) } : null;
 
   /* ---------- Tracked (coloured) pieces ----------
      White cross (edges + centre), the target corner (W/G/R) and edge (G/R),
@@ -233,6 +267,7 @@
     COLORS, HOMES, outerDirs, LAYER, vkey,
     solvedState, applyToken, parseAlg, invertTok, invertAlg,
     isTracked, isCleanF2L, caseSig, CASES,
+    sideTurns: true, dragTurns, mergeTurns, wholeTurn,   // a side can be turned by dragging it
     // the logo: on the white centre (a piece is named by its colours)
     LOGO: { colours:'W', face:'W' },
   };

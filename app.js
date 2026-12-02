@@ -7,7 +7,7 @@
      CASES: [{ num, group, alg, toks, desc }]
    Its 3D model lives in models.js (buildModel). */
 import * as THREE from 'three';
-import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
+import { buildModel, DESIGNS } from './models.js?v=47';   // bump with app.js
 
 (function () {
   "use strict";
@@ -303,11 +303,14 @@ import { buildModel, DESIGNS } from './models.js?v=46';   // bump with app.js
     algCache = { c: current, s: out };
     return out;
   }
+  // tok: one turn, or a list done as one (a 3x3 middle layer: both outer layers)
   function freeTurn(tok){
-    state = P.applyToken(state, tok);
-    const last = freeMoves[freeMoves.length - 1], merged = last && P.mergeTurns(last, tok);
-    if (merged){ freeMoves.pop(); freeMoves.push(...merged); }
-    else freeMoves.push(tok);
+    for (const t of [].concat(tok)){
+      state = P.applyToken(state, t);
+      const last = freeMoves[freeMoves.length - 1], merged = last && P.mergeTurns(last, t);
+      if (merged){ freeMoves.pop(); freeMoves.push(...merged); }
+      else freeMoves.push(t);
+    }
     let at = -1;
     algStates().forEach((s, k) => { if (sameState(s, state) && (at < 0 || Math.abs(k - idx) < Math.abs(at - idx))) at = k; });
     const before = idx;
