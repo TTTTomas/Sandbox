@@ -319,12 +319,15 @@ import { buildModel, DESIGNS } from './models.js?v=48';   // bump with app.js
       if (at > before){                            // correct: light up the moves done
         detour = 0; shown = Math.max(shown, at);
         for (let i = before; i < at; i++) gotFlash.add(i);
-      } else if (!inProgress()){ detour++; clean = false; }   // half of a double move is no detour
+      } else if (!inProgress()){ detour++; mistakes++; clean = false; }   // half of a double move is no detour
     }
     render(state); renderAlgline(); updateModeUi();
     if (!freeMoves.length) syncUrl();
     checkDetour();
-    if (mode === 'practice' && clean && !failed && idx === current.toks.length) celebrate();
+    if (mode === 'practice' && !failed && idx === current.toks.length){
+      if (graded && mistakes < RANKS.length) awardRank(RANKS[mistakes]);
+      if (clean) celebrate();
+    }
   }
 
   // The whole-puzzle turn the puzzle's algorithms use (the Skewb guide's turn→,
@@ -351,6 +354,27 @@ import { buildModel, DESIGNS } from './models.js?v=48';   // bump with app.js
   const DETOUR_MAX = 4;
   let detour = 0, failed = false, missedAt = -1;
   let clean = true;                               // every move turned, none shown, played or missed
+  /* Rank of a practice attempt done by turning: S flawless, A / B / C for 1 / 2 / 3
+     mistakes (a wrong turn, each turn of a detour including undoing, or a hint).
+     Showing the algorithm, playing a move or failing leaves it ungraded. Each
+     case keeps its best rank (per puzzle, on the device). */
+  const RANKS = ['S', 'A', 'B', 'C'];
+  let mistakes = 0, graded = true, ranks = {};
+  const better = (a, b) => !b || (a && RANKS.indexOf(a) < RANKS.indexOf(b));
+  function readRanks(){ try { return JSON.parse(store.get('trainer-rank-' + P.id) || '{}') || {}; } catch { return {}; } }
+  function rankBadge(r, extra = ''){ return r ? `<span class="rank r${r}${extra}" title="Best: ${r}">${r}</span>` : ''; }
+  function showRank(r, fresh){
+    const el = $('caseRank'), best = ranks[current.sig];
+    el.hidden = !(r || best);
+    if (el.hidden) return;
+    el.className = 'rank r' + (r || best) + (fresh ? ' new' : '');
+    el.textContent = r || best;
+    el.title = fresh ? `This try: ${r}` + (best && best !== r ? ` · best: ${best}` : '') : `Best: ${best}`;
+  }
+  function awardRank(r){
+    if (better(r, ranks[current.sig])){ ranks[current.sig] = r; store.set('trainer-rank-' + P.id, JSON.stringify(ranks)); buildList(); }
+    showRank(r, true);
+  }
   const gotFlash = new Set();                     // chips to light up on the next render
   const inProgress = () => freeMoves.length === 1 && idx < current.toks.length && P.mergeTurns(freeMoves[0], current.toks[idx]) !== null;
   function checkDetour(){
@@ -358,7 +382,7 @@ import { buildModel, DESIGNS } from './models.js?v=48';   // bump with app.js
   }
   async function failStep(){
     if (failed || !freeMoves.length) return;
-    failed = true; missedAt = idx;
+    failed = true; missedAt = idx; graded = false;
     learned.delete(current.sig); saveSet('trainer-learned-' + P.id, learned); buildList();
     const c = current, target = idx + 1;
     updateModeUi();
@@ -498,12 +522,14 @@ import { buildModel, DESIGNS } from './models.js?v=48';   // bump with app.js
     stopPlay();
     if (busy){ pending = () => loadCase(c, at); return; }
     current = c; freeMoves = []; detour = 0; failed = false; missedAt = -1; clean = true; gotFlash.clear();
+    mistakes = 0; graded = true;
     state = startState(c);
     idx = Math.max(0, Math.min(c.toks.length, at | 0));
     for (let i = 0; i < idx; i++) state = P.applyToken(state, c.toks[i]);
     shown = 0;
     render(state);
     $('caseTitle').textContent = c.title ? `${c.title}` : `Case ${c.num} · ${c.group}`;
+    showRank(null, false);
     $('casesLabel').textContent = `${P.name} · ${c.title ? c.title.split(' · ')[0] : c.num}`;
     store.set('trainer-case-' + P.id, String(c.num));
     refreshCaseText();
@@ -588,8 +614,8 @@ import { buildModel, DESIGNS } from './models.js?v=48';   // bump with app.js
     gotFlash.clear();
     if (mode !== 'learn') updateModeUi();
   }
-  function hint(){ if (mode !== 'learn'){ clean = false; shown = Math.min(current.toks.length, revealedCount() + 1); renderAlgline(); } }
-  function revealAll(){ if (mode !== 'learn'){ clean = false; shown = current.toks.length; renderAlgline(); } }
+  function hint(){ if (mode !== 'learn'){ clean = false; if (revealedCount() < current.toks.length) mistakes++; shown = Math.min(current.toks.length, revealedCount() + 1); renderAlgline(); } }
+  function revealAll(){ if (mode !== 'learn'){ clean = false; graded = false; shown = current.toks.length; renderAlgline(); } }
   function updateProgress(){
     $('back').disabled = idx === 0 && !freeMoves.length && !playing;
     $('fwd').disabled  = (idx === current.toks.length || freeMoves.length > 0) && !playing;
@@ -606,7 +632,7 @@ import { buildModel, DESIGNS } from './models.js?v=48';   // bump with app.js
   }
 
   async function stepForward(){
-    if (mode === 'practice' && idx < current.toks.length && !busy && !freeMoves.length) clean = false;   // played, not turned
+    if (mode === 'practice' && idx < current.toks.length && !busy && !freeMoves.length){ clean = false; graded = false; }   // played, not turned
     if (busy || freeMoves.length || idx >= current.toks.length) return false;
     busy = true; updateProgress();
     const tok = current.toks[idx];
@@ -657,12 +683,12 @@ import { buildModel, DESIGNS } from './models.js?v=48';   // bump with app.js
   // undoing is turning too: in practice it counts toward the detour
   $('undoOne').onclick = async () => {
     if (busy || !freeMoves.length) return;
-    if (mode === 'practice') detour++;
+    if (mode === 'practice'){ detour++; mistakes++; }
     await stepBack(); checkDetour();
   };
   $('undoAll').onclick = () => {
     if (busy || !freeMoves.length) return;
-    if (mode === 'practice') detour += freeMoves.length;
+    if (mode === 'practice'){ detour += freeMoves.length; mistakes += freeMoves.length; }
     goTo(idx, true);
   };
   function play(){                             // space: play to the end (again from the start if there)
@@ -707,7 +733,7 @@ import { buildModel, DESIGNS } from './models.js?v=48';   // bump with app.js
       el.className = 'case' + (current && current.num === c.num ? ' active' : '') + (excluded.has(c.group) ? ' off' : '');
       el.dataset.num = c.num;
       el.innerHTML =
-        `<div class="name"><span>${c.title ? c.title : 'Case ' + c.num}${learned.has(c.sig) ? ' <span class="lbadge" title="Learned">✓</span>' : ''}</span>`
+        `<div class="name"><span>${c.title ? c.title : 'Case ' + c.num}${learned.has(c.sig) ? ' <span class="lbadge" title="Learned">✓</span>' : ''}${rankBadge(ranks[c.sig])}</span>`
         + `<span>${c.toks.length} moves</span></div>`
         + `<div class="alg">${c.alg}</div>`
         + `<div class="cdesc">${c.desc}</div>`;
@@ -761,6 +787,7 @@ import { buildModel, DESIGNS } from './models.js?v=48';   // bump with app.js
     updateViewBtn();
     current = null; shuffle = false;
     learned = readSet('trainer-learned-' + P.id);
+    ranks = readRanks();
     excluded = readSet('trainer-excluded-' + P.id);
     buildList();
     const saved = caseNum || +store.get('trainer-case-' + P.id);
